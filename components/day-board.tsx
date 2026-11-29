@@ -145,16 +145,13 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
   const noClickUntil = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   /*
-    끄는 카드는 손가락을 그대로 따라 떠 있고, 나머지 카드는 부드럽게 자리를 비켜 준다 (2026-11-29 마루님 참고 영상).
-    grab : 카드 윗변에서 손가락까지 거리, curT : 지금 카드에 준 translateY, flip : 순서가 바뀌기 직전 다른 카드들의 위치
+    끄는 카드는 손가락을 따라 떠다니지 않고 자리(칸)에 자석처럼 붙어 한 칸씩 옮겨 가고, 나머지 카드는 부드럽게 비켜 준다
+    (2026-11-29 마루님 "둥둥 떠다녀서 위치 조정이 안 된다" → 0.107.1 의 손가락 따라가기를 뺌).
+    flip : 순서가 바뀌기 직전 카드들의 위치 (새 자리로 미끄러지게)
   */
-  const grab = useRef(0);
-  const curT = useRef(0);
   const flip = useRef<Map<string, number> | null>(null);
   const begin = (id: string, y: number, src: "touch" | "pointer") => {
     before.current = colsRef.current; lastY.current = y; dragging.current = src;
-    const el = rows.current.get(id);
-    grab.current = el ? y - el.getBoundingClientRect().top : 0; curT.current = 0;
     setDragId(id); setMsg(""); setUndo(null);
   };
   const cancelPress = () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } };
@@ -357,7 +354,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
     const row = [...others.slice(0, idx), list[at.c][at.i], ...others.slice(idx)];
     if (row.some((x, j) => x !== list[at.c][j])) {
       const tops = new Map<string, number>();
-      for (const o of others) { const el = rows.current.get(o.id!); if (el) tops.set(o.id!, el.getBoundingClientRect().top); }
+      for (const o of list[at.c]) { const el = rows.current.get(o.id!); if (el) tops.set(o.id!, el.getBoundingClientRect().top); }
       flip.current = tops;
       setCols(list.map((c, i) => (i === at.c ? row : c)));
     }
@@ -434,7 +431,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
   }, [dragId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /*
-    끄는 동안 매 순간 : 카드를 손가락 아래에 붙이고, 위, 아래 끝(64px)에 닿아 있을 때만 천천히 자동 스크롤.
+    끄는 동안 : 위, 아래 끝(64px)에 닿아 있을 때만 천천히 자동 스크롤.
     끝에 가까울수록 빨라지되 한 번에 최대 10px, 목록 끝이 이미 보이면 더 내려가지 않는다 (위쪽은 시트 맨 위까지만)
   */
   useEffect(() => {
@@ -450,12 +447,6 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
       const v = y > navBottom && y < navBottom + edge && scrollY > sheetTop() ? -speed(navBottom + edge - y)
         : y > h - edge && listBottom > h - 16 ? speed(y - (h - edge)) : 0;
       if (v) { scrollBy(0, v); if (overRef.current == null) place(id, y); }
-      const el = rows.current.get(id);
-      if (el) {
-        const layoutTop = el.getBoundingClientRect().top - curT.current;
-        curT.current = y - grab.current - layoutTop;
-        el.style.transition = "none"; el.style.transform = `translateY(${curT.current}px)`;
-      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -744,7 +735,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
                 const gap = gapBefore(list, i);
                 return (
                   <li key={it.id ?? `${g.c}-${i}`} ref={(el) => { if (el && it.id) rows.current.set(it.id, el); }}
-                    className={"flex flex-col " + (canPress && it.id ? "select-none [-webkit-touch-callout:none] " : "") + (dragId === it.id ? "relative z-10 opacity-95 drop-shadow-xl" : "")}
+                    className={"flex flex-col " + (canPress && it.id ? "select-none [-webkit-touch-callout:none] " : "") + (dragId === it.id ? "relative z-10 scale-[1.02] drop-shadow-xl" : "")}
                     {...(canPress && it.id ? {
                       onTouchStart: (e: React.TouchEvent) => { if (e.touches.length !== 1 || (e.target as Element).closest("a, summary")) { cancelPress(); return; } const t = e.touches[0]; startPress(it.id!, t.clientX, t.clientY, "touch"); },
                       onTouchEnd: cancelPress, onTouchCancel: cancelPress,
