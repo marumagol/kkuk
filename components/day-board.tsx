@@ -8,7 +8,7 @@
   - 키보드 : 손잡이에 초점을 두고 위/아래 화살표. 그 날 맨 위/아래에서 더 누르면 앞/뒤 날로 넘어간다
   - 저장에 실패하면 원래 자리로 되돌리고 안내
 */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon, PinCard, CategoryChip } from "@/components/kit";
 import { GateButton, AlertDialog } from "@/components/gate";
@@ -144,16 +144,28 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
   const press = useRef<{ id: string; x: number; y: number; timer: ReturnType<typeof setTimeout>; src: "touch" | "pointer" } | null>(null);
   const noClickUntil = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
+  /*
+    끄는 카드는 손가락을 그대로 따라 떠 있고, 나머지 카드는 부드럽게 자리를 비켜 준다 (2026-11-29 마루님 참고 영상).
+    grab : 카드 윗변에서 손가락까지 거리, curT : 지금 카드에 준 translateY, flip : 순서가 바뀌기 직전 다른 카드들의 위치
+  */
+  const grab = useRef(0);
+  const curT = useRef(0);
+  const flip = useRef<Map<string, number> | null>(null);
+  const begin = (id: string, y: number, src: "touch" | "pointer") => {
+    before.current = colsRef.current; lastY.current = y; dragging.current = src;
+    const el = rows.current.get(id);
+    grab.current = el ? y - el.getBoundingClientRect().top : 0; curT.current = 0;
+    setDragId(id); setMsg(""); setUndo(null);
+  };
   const cancelPress = () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } };
   const startPress = (id: string, x: number, y: number, src: "touch" | "pointer") => {
     cancelPress();
     const timer = setTimeout(() => {
       press.current = null;
       if (busy.current) return; // 앞의 저장이 끝나기 전
-      before.current = colsRef.current; lastY.current = y; dragging.current = src;
       try { navigator.vibrate?.(15); } catch { /* 진동이 없는 기기 (아이폰) */ }
       try { getSelection()?.removeAllRanges(); } catch { /* 없음 */ }
-      setDragId(id); setMsg(""); setUndo(null);
+      begin(id, y, src);
     }, 400);
     press.current = { id, x, y, timer, src };
   };
@@ -343,7 +355,12 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
       if (el) { const r = el.getBoundingClientRect(); if (y > r.top + r.height / 2) idx++; }
     }
     const row = [...others.slice(0, idx), list[at.c][at.i], ...others.slice(idx)];
-    if (row.some((x, j) => x !== list[at.c][j])) setCols(list.map((c, i) => (i === at.c ? row : c)));
+    if (row.some((x, j) => x !== list[at.c][j])) {
+      const tops = new Map<string, number>();
+      for (const o of others) { const el = rows.current.get(o.id!); if (el) tops.set(o.id!, el.getBoundingClientRect().top); }
+      flip.current = tops;
+      setCols(list.map((c, i) => (i === at.c ? row : c)));
+    }
   };
   /* 날짜 칩에 놓으면 그 날 맨 뒤로 */
   const moveTo = (id: string, target: number) => {
@@ -365,10 +382,38 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
     overRef.current = c; setOverCol(c);
     if (c == null) place(id, y);
   };
+  /* 순서가 바뀌면 비켜 준 카드들이 원래 자리에서 새 자리로 미끄러지게 (FLIP) */
+  useLayoutEffect(() => {
+    const tops = flip.current;
+    flip.current = null;
+    if (!tops) return;
+    tops.forEach((old, id) => {
+      const el = rows.current.get(id);
+      if (!el) return;
+      const dy = old - el.getBoundingClientRect().top;
+      if (!dy) return;
+      el.style.transition = "none"; el.style.transform = `translateY(${dy}px)`;
+      void el.offsetHeight;
+      el.style.transition = "transform 160ms ease-out"; el.style.transform = "";
+    });
+  }, [cols]);
   useEffect(() => {
     if (!dragId) return;
     const id = dragId;
+    /*
+      끄는 동안 화면 잠그기 (2026-11-29 마루님 "전체 페이지가 같이 스크롤돼요") :
+      손가락으로는 화면이 움직이지 않게 막고, 순서가 바뀔 때 브라우저가 스스로 스크롤을 맞추는 것(scroll anchoring)과 당겨서 튕기기도 끈다.
+      화면은 위, 아래 끝에 손가락을 댈 때만 아래 자동 스크롤 effect 가 천천히 움직인다
+    */
+    const html = document.documentElement;
+    const prev = [html.style.overflowAnchor, html.style.overscrollBehavior];
+    html.style.overflowAnchor = "none"; html.style.overscrollBehavior = "none";
+    const noScroll = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    addEventListener("touchmove", noScroll, { passive: false });
+    const unlock = () => { removeEventListener("touchmove", noScroll); [html.style.overflowAnchor, html.style.overscrollBehavior] = prev; };
     const drop = () => {
+      const el = rows.current.get(id);
+      if (el) { el.style.transition = "transform 160ms ease-out"; el.style.transform = ""; }
       const c = overRef.current;
       overRef.current = null; setOverCol(null); setDragId(null); dragging.current = null;
       noClickUntil.current = Date.now() + 500; // 놓자마자 카드 상세가 열리지 않게
@@ -379,28 +424,38 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
     if (dragging.current === "touch") {
       addEventListener("touchend", drop);
       addEventListener("touchcancel", drop);
-      return () => { removeEventListener("touchend", drop); removeEventListener("touchcancel", drop); };
+      return () => { removeEventListener("touchend", drop); removeEventListener("touchcancel", drop); unlock(); };
     }
     const move = (e: PointerEvent) => moveAt(id, e.clientX, e.clientY);
     addEventListener("pointermove", move);
     addEventListener("pointerup", drop);
     addEventListener("pointercancel", drop);
-    // 길게 눌러 옮기는 중에는 화면이 스크롤되지 않게 (휴대폰)
-    const noScroll = (e: TouchEvent) => e.preventDefault();
-    addEventListener("touchmove", noScroll, { passive: false });
-    return () => { removeEventListener("pointermove", move); removeEventListener("pointerup", drop); removeEventListener("pointercancel", drop); removeEventListener("touchmove", noScroll); };
+    return () => { removeEventListener("pointermove", move); removeEventListener("pointerup", drop); removeEventListener("pointercancel", drop); unlock(); };
   }, [dragId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* 끄는 동안 화면 아래 끝 근처면 저절로 스크롤 (위쪽은 날짜 칩이 있어 시트 맨 위까지만) */
+  /*
+    끄는 동안 매 순간 : 카드를 손가락 아래에 붙이고, 위, 아래 끝(64px)에 닿아 있을 때만 천천히 자동 스크롤.
+    끝에 가까울수록 빨라지되 한 번에 최대 10px, 목록 끝이 이미 보이면 더 내려가지 않는다 (위쪽은 시트 맨 위까지만)
+  */
   useEffect(() => {
     if (!dragId) return;
+    const id = dragId;
     let raf = 0;
     const tick = () => {
-      const y = lastY.current; const h = innerHeight; const edge = 96;
+      if (!dragging.current) return; // 놓은 뒤
+      const y = lastY.current; const h = innerHeight; const edge = 64;
       const navBottom = nav.current?.getBoundingClientRect().bottom ?? 0;
-      const up = y < navBottom + 48 && y > navBottom && scrollY > sheetTop() ? -6 : 0;
-      const v = up || (y > h - edge ? Math.ceil((y - (h - edge)) / 6) : 0);
-      if (v) { scrollBy(0, v); if (overRef.current == null) place(dragId, y); }
+      const listBottom = listRef.current?.getBoundingClientRect().bottom ?? 0;
+      const speed = (d: number) => Math.max(1, Math.round(10 * Math.min(1, d / edge) ** 2));
+      const v = y > navBottom && y < navBottom + edge && scrollY > sheetTop() ? -speed(navBottom + edge - y)
+        : y > h - edge && listBottom > h - 16 ? speed(y - (h - edge)) : 0;
+      if (v) { scrollBy(0, v); if (overRef.current == null) place(id, y); }
+      const el = rows.current.get(id);
+      if (el) {
+        const layoutTop = el.getBoundingClientRect().top - curT.current;
+        curT.current = y - grab.current - layoutTop;
+        el.style.transition = "none"; el.style.transform = `translateY(${curT.current}px)`;
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -689,7 +744,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
                 const gap = gapBefore(list, i);
                 return (
                   <li key={it.id ?? `${g.c}-${i}`} ref={(el) => { if (el && it.id) rows.current.set(it.id, el); }}
-                    className={"flex flex-col transition-transform " + (canPress && it.id ? "select-none [-webkit-touch-callout:none] " : "") + (dragId === it.id ? "relative z-10 scale-[1.02] opacity-90 drop-shadow-lg" : "")}
+                    className={"flex flex-col " + (canPress && it.id ? "select-none [-webkit-touch-callout:none] " : "") + (dragId === it.id ? "relative z-10 opacity-95 drop-shadow-xl" : "")}
                     {...(canPress && it.id ? {
                       onTouchStart: (e: React.TouchEvent) => { if (e.touches.length !== 1 || (e.target as Element).closest("a, summary")) { cancelPress(); return; } const t = e.touches[0]; startPress(it.id!, t.clientX, t.clientY, "touch"); },
                       onTouchEnd: cancelPress, onTouchCancel: cancelPress,
@@ -730,7 +785,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
                         <button type="button" data-grip aria-label={`${it.title} 옮기기. 위아래 화살표로 순서와 날짜를 바꿔요`}
                           className="press -mr-2 flex size-11 flex-none cursor-grab touch-none items-center justify-center rounded-full text-ink-sub active:cursor-grabbing"
                           onKeyDown={(e) => onKey(e, it.id!)}
-                          onPointerDown={(e) => { e.preventDefault(); before.current = colsRef.current; lastY.current = e.clientY; dragging.current = "pointer"; setDragId(it.id!); setMsg(""); }}>
+                          onPointerDown={(e) => { e.preventDefault(); if (busy.current) return; try { navigator.vibrate?.(10); } catch { /* 없음 */ } begin(it.id!, e.clientY, "pointer"); }}>
                           <Icon name="menu" size={22} />
                         </button>
                       )}
