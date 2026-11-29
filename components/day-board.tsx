@@ -150,8 +150,10 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
     flip : 순서가 바뀌기 직전 카드들의 위치 (새 자리로 미끄러지게)
   */
   const flip = useRef<Map<string, number> | null>(null);
+  const dragIdRef = useRef<string | null>(null); // 다시 그리기 전에도 바로 쓰도록 (state 는 한 박자 늦다)
+  const dropRef = useRef<() => void>(() => {});
   const begin = (id: string, y: number, src: "touch" | "pointer") => {
-    before.current = colsRef.current; lastY.current = y; dragging.current = src;
+    before.current = colsRef.current; lastY.current = y; dragging.current = src; dragIdRef.current = id;
     setDragId(id); setMsg(""); setUndo(null);
   };
   const cancelPress = () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } };
@@ -409,6 +411,8 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
     addEventListener("touchmove", noScroll, { passive: false });
     const unlock = () => { removeEventListener("touchmove", noScroll); [html.style.overflowAnchor, html.style.overscrollBehavior] = prev; };
     const drop = () => {
+      if (!dragging.current) return; // 이미 놓음 (창과 카드 양쪽에서 놓기가 올 수 있다)
+      dragIdRef.current = null;
       const el = rows.current.get(id);
       if (el) { el.style.transition = "transform 160ms ease-out"; el.style.transform = ""; }
       const c = overRef.current;
@@ -417,7 +421,8 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
       if (c != null) moveTo(id, c);
       void save(id);
     };
-    /* 길게 눌러 시작한 손가락 끌기 : 움직임은 목록의 touchmove(아래 effect)가 받고, 놓기만 여기서. 포인터 취소는 무시 (2026-11-25) */
+    dropRef.current = drop;
+    /* 길게 눌러 시작한 손가락 끌기 : 움직임은 누른 카드에 직접 단 touchmove(holdTouch)가 받고, 놓기만 여기서. 포인터 취소는 무시 (2026-11-25) */
     if (dragging.current === "touch") {
       addEventListener("touchend", drop);
       addEventListener("touchcancel", drop);
@@ -480,8 +485,28 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
   touchMove.current = (e) => {
     const t = e.touches[0];
     if (!t) return;
-    if (dragging.current === "touch" && dragId) { if (e.cancelable) e.preventDefault(); moveAt(dragId, t.clientX, t.clientY); return; }
+    if (dragging.current === "touch") { if (e.cancelable) e.preventDefault(); return; } // 움직임은 holdTouch 가 처리
     pressMoved(t.clientX, t.clientY);
+  };
+  /*
+    2026-11-29 마루님 "길게 누르면 바텀시트는 고정되고 카드만 움직여야 하는데 페이지가 스크롤돼요" :
+    누른 순간 그 카드(손가락이 닿은 요소)에 직접 touchmove, touchend 를 단다.
+    - 카드 줄이 다시 그려지며 잠깐 떨어져도 이벤트가 계속 오고, 아이폰도 누르기 시작할 때 단 것은 막기를 듣는다
+    - 집은 뒤에는 첫 움직임부터 바로 스크롤을 막는다 (전에는 화면이 다시 그려질 때까지 한 박자 비어 그 사이 스크롤이 시작됐다)
+  */
+  const holdTouch = (target: EventTarget) => {
+    const move = (e: Event) => {
+      const te = e as TouchEvent, t = te.touches[0];
+      if (dragging.current !== "touch" || !t) return;
+      if (te.cancelable) te.preventDefault();
+      if (dragIdRef.current) moveAt(dragIdRef.current, t.clientX, t.clientY);
+    };
+    const end = () => {
+      target.removeEventListener("touchmove", move); target.removeEventListener("touchend", end); target.removeEventListener("touchcancel", end);
+      if (dragging.current === "touch") dropRef.current();
+    };
+    target.addEventListener("touchmove", move, { passive: false });
+    target.addEventListener("touchend", end); target.addEventListener("touchcancel", end);
   };
   useEffect(() => {
     const el = listRef.current;
@@ -737,7 +762,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
                   <li key={it.id ?? `${g.c}-${i}`} ref={(el) => { if (el && it.id) rows.current.set(it.id, el); }}
                     className={"flex flex-col " + (canPress && it.id ? "select-none [-webkit-touch-callout:none] " : "") + (dragId === it.id ? "relative z-10 scale-[1.02] drop-shadow-xl" : "")}
                     {...(canPress && it.id ? {
-                      onTouchStart: (e: React.TouchEvent) => { if (e.touches.length !== 1 || (e.target as Element).closest("a, summary")) { cancelPress(); return; } const t = e.touches[0]; startPress(it.id!, t.clientX, t.clientY, "touch"); },
+                      onTouchStart: (e: React.TouchEvent) => { if (e.touches.length !== 1 || (e.target as Element).closest("a, summary")) { cancelPress(); return; } const t = e.touches[0]; holdTouch(e.target); startPress(it.id!, t.clientX, t.clientY, "touch"); },
                       onTouchEnd: cancelPress, onTouchCancel: cancelPress,
                       onPointerDown: (e: React.PointerEvent) => { if (e.pointerType === "mouse" && e.button === 0 && !(e.target as Element).closest("a, summary")) startPress(it.id!, e.clientX, e.clientY, "pointer"); },
                       onPointerMove: (e: React.PointerEvent) => { if (e.pointerType === "mouse") pressMoved(e.clientX, e.clientY); },
