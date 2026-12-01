@@ -1,4 +1,4 @@
-/* 알림 (4단계 8) : 함께하는 사람 참여, 장소 고침, 함께 받은 도장. 열면 모두 읽음. */
+/* 알림 (4단계 8) : 함께하는 사람 참여, 장소 고침, 함께 받은 도장, 일정 시간 알림, 도장 받기 알림(0.109.0). 열면 모두 읽음. */
 import Link from "next/link";
 import { EmptyState, Icon } from "@/components/kit";
 import { AppShell, MockNote } from "@/components/screen";
@@ -15,12 +15,15 @@ function textOf(n: Notice) {
     case "items": return n.count > 1 ? `${n.actor}님이 장소를 ${n.count}번 수정했어요${n.detail ? ` (${n.detail} 등)` : ""}` : `${n.actor}님이 장소를 수정했어요${n.detail ? ` (${n.detail})` : ""}`;
     case "stamp": return `${n.actor}님 덕분에 ${n.detail ?? "도시"} 카드를 받았어요`;
     case "quota": return n.detail ?? "구글 지도 하루 상한 알림"; // 0048 운영자에게만 (상한 80%, 다 참)
+    case "remind": return `${n.detail ?? "다음 장소"}, 30분 뒤에 시작해요`; // 0061 일정 시간 알림 (count = 일차)
+    case "nudge": return `지금 ${n.detail ?? "여행지"}에 계신가요? 도장을 꾹 받아 보세요`; // 0061 도장 받기 알림
   }
 }
 function hrefOf(n: Notice) {
   if (!n.tripId) return "#";
   if (n.kind === "stamp" && n.refId) return `/stamps?c=${n.refId}`;
   if (n.kind === "joined") return `/trips/${n.tripId}/members`;
+  if (n.kind === "remind") return `/trips/${n.tripId}?day=${n.count}`;
   return `/trips/${n.tripId}`;
 }
 function ago(at: string) {

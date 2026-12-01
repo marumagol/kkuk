@@ -1,9 +1,11 @@
 "use client";
 /* 도장 받기 (3단계 2) : 여행 중인 여행에서만 보인다
+   0.109.0 : 앱을 열어 둔 동안 여행 도시 안에 들어오면 "도장 받을 수 있어요"를 보여 준다. 위치 권한을 이미 허용한 기기에서만(새로 묻지 않음),
+             화면이 보일 때만 위치를 보고, 이미 받은 도시는 빼고, 설정 > 근처 도장 안내로 끌 수 있다. 좌표는 여전히 휴대폰 밖으로 나가지 않는다
    0.90.0 : 위치는 휴대폰 안에서만 쓴다 (기획/17). 여행 도시 좌표·반경을 받아 여기서 거리를 재고, 도시 안이면 도시 이름만 서버에 보낸다
    0.87.1 : 게이지가 다 차면 대기 문구 없이 바로 등장 연출(stamp-reveal)이 뜨고, 서버 답이 오면 도장이 찍힌다
    0.86.1 : 버튼을 0.8초 꾹 누르면 게이지가 차고 도장이 찍힌다. 짧게 떼면 안내만. 키보드(Enter, Space)는 바로 받는다 */
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { HoldButton } from "@/components/hold-button";
 import dynamic from "next/dynamic";
 import { Icon } from "@/components/kit";
@@ -12,6 +14,7 @@ import { claimStampCity, loadStampTargets, type ClaimResult, type StampTarget } 
 import { safeCall } from "@/lib/safe-call";
 import { useGate } from "@/components/gate";
 import { GuestKeep } from "@/components/guest-lock";
+import { NEARBY_OFF_KEY } from "@/components/push-toggle";
 
 /* 도장 그림과 받는 연출(여권, 카드)은 무거워서 꾹 누르기 시작할 때 미리 불러온다 (2026-11-25 전수 점검, 일정 화면 첫 로드 줄이기) */
 const loadReveal = () => import("@/components/stamp-reveal");
@@ -33,6 +36,37 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
   const waiting = useRef(false);
 
   const targets = useRef<Promise<{ targets: StampTarget[] } | { error: string }> | null>(null);
+
+  /* 근처 도장 안내 : 아직 안 받은 여행 도시 반경 안이면 그 도시 이름 */
+  const [near, setNear] = useState<string | null>(null);
+  useEffect(() => {
+    try { if (localStorage.getItem(NEARBY_OFF_KEY) === "1") return; } catch { /* 기본은 켬 */ }
+    if (!("geolocation" in navigator) || !navigator.permissions?.query) return;
+    let alive = true, watch: number | null = null, list: StampTarget[] = [];
+    const check = (p: GeolocationPosition) => {
+      const open = list.filter((c) => !c.got);
+      if (!open.length || p.coords.accuracy > open[0].maxAccuracy) return setNear(null);
+      const hit = open.find((c) => km(p.coords.latitude, p.coords.longitude, c.lat, c.lng) <= c.radiusKm);
+      setNear(hit ? hit.name : null);
+    };
+    const begin = () => {
+      if (watch === null && document.visibilityState === "visible")
+        watch = navigator.geolocation.watchPosition(check, () => {}, { enableHighAccuracy: false, maximumAge: 120000, timeout: 30000 });
+    };
+    const stop = () => { if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } };
+    const onVis = () => (document.visibilityState === "visible" ? begin() : stop());
+    (async () => {
+      const perm = await navigator.permissions.query({ name: "geolocation" as PermissionName }).catch(() => null);
+      if (!alive || perm?.state !== "granted") return;
+      const t = await loadStampTargets(tripId).catch(() => null);
+      if (!alive || !t || "error" in t || !t.targets.some((c) => !c.got)) return;
+      list = t.targets;
+      begin();
+      document.addEventListener("visibilitychange", onVis);
+    })();
+    return () => { alive = false; stop(); document.removeEventListener("visibilitychange", onVis); };
+  }, [tripId]);
+  const nearby = state.kind !== "done" ? near : null;
 
   /* 휴대폰 안에서 가장 가까운 여행 도시를 고른다 (반경 대비 거리). 좌표는 이 함수 밖으로 나가지 않는다 */
   const pick = (list: StampTarget[], p: GeolocationPosition): { city: StampTarget } | { error: string } => {
@@ -112,8 +146,10 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
         <>
           {/* 0.89.0 : 막대 버튼 대신 빈 도장 자체를 꾹 누른다. 둘레 링이 차오르면 찍힌다 */}
           <div className="text-center">
-            <p className="text-tiny font-bold tracking-wide text-point-text">도장 받기</p>
-            <p className="mt-1 text-title font-extrabold text-ink">{city ? `${city} 카드가 기다리고 있어요` : "여행 카드가 기다리고 있어요"}</p>
+            {nearby
+              ? <p className="inline-flex items-center gap-1 rounded-full bg-point px-3 py-1 text-tiny font-bold text-white"><Icon name="pin" size={14} />도장 받을 수 있어요</p>
+              : <p className="text-tiny font-bold tracking-wide text-point-text">도장 받기</p>}
+            <p className="mt-1 text-title font-extrabold text-ink">{nearby ? `${nearby}에 도착했어요` : city ? `${city} 카드가 기다리고 있어요` : "여행 카드가 기다리고 있어요"}</p>
           </div>
           <div className="flex justify-center py-1">
             <HoldButton ring={132} onStart={() => { void loadReveal(); return locate(); }} onComplete={finish} onShort={() => setHint(true)} disabled={busy}
@@ -123,7 +159,7 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
         </>
       )}
       <p role="status" className={"text-center text-sub " + (msg && state.kind !== "done" ? "text-ink" : "text-ink-sub")}>
-        {msg ?? "여행 도시에 도착했다면 도장을 꾹 눌러 주세요"}
+        {msg ?? (nearby ? "지금 도장을 꾹 누르면 바로 받을 수 있어요" : "여행 도시에 도착했다면 도장을 꾹 눌러 주세요")}
       </p>
       {anon && state.kind === "done" && !reveal && <GuestKeep next="/stamps" />}
       {state.kind !== "done" && <p className="-mt-1 text-center text-tiny text-ink-sub">위치는 휴대폰 안에서만 확인하고 서버로 보내거나 저장하지 않아요</p>}

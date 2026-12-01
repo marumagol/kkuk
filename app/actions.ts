@@ -691,15 +691,16 @@ const STAMP_ERRORS: Record<string, string> = {
   0.90.0 도장 위치는 휴대폰 안에서만 판단 (기획/17 위치정보법 검토) : 좌표는 서버로 보내지 않는다
   loadStampTargets 로 여행 도시 좌표·반경을 받고, 휴대폰이 도시 안이라고 판단하면 claimStampCity 로 도시 이름만 보낸다
 */
-export type StampTarget = { name: string; country: string; lat: number; lng: number; radiusKm: number; maxAccuracy: number };
+export type StampTarget = { name: string; country: string; lat: number; lng: number; radiusKm: number; maxAccuracy: number; got: boolean };
 export async function loadStampTargets(tripId: string): Promise<{ targets: StampTarget[] } | { error: string }> {
   if (!isUuid(tripId)) return { error: STAMP_ERRORS.not_member };
   const sb = await createClient();
   if (!sb) return { error: "아직 로그인 서버가 연결되지 않았어요" };
   const { data, error } = await sb.rpc("trip_stamp_targets", { p_trip: tripId });
   if (error) return { error: error.message.includes("not_member") ? STAMP_ERRORS.not_member : "도장 정보를 읽지 못했어요. 잠시 뒤 다시 눌러 주세요" };
-  const rows = (data ?? []) as { name: string; country_code: string; lat: number; lng: number; radius_km: number; max_accuracy_m: number }[];
-  return { targets: rows.map((r) => ({ name: r.name, country: r.country_code, lat: r.lat, lng: r.lng, radiusKm: r.radius_km, maxAccuracy: r.max_accuracy_m })) };
+  const rows = (data ?? []) as { name: string; country_code: string; lat: number; lng: number; radius_km: number; max_accuracy_m: number; got?: boolean }[];
+  /* 0.109.0 got : 내가 이 여행에서 이미 받은 도시 (0061). 앱을 열어 둔 상태의 "도장 받을 수 있어요" 안내에서 뺀다 */
+  return { targets: rows.map((r) => ({ name: r.name, country: r.country_code, lat: r.lat, lng: r.lng, radiusKm: r.radius_km, maxAccuracy: r.max_accuracy_m, got: !!r.got })) };
 }
 
 /* 0.100.0 이번에 받은 도장의 카드 (카드 뽑기 연출용). DB 가 뽑아 둔 card_tier(0052), 없으면 화면과 같은 순서로 계산. 테마를 다 모았으면 null */

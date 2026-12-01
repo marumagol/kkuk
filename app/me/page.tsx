@@ -9,7 +9,7 @@ import pkg from "@/package.json";
 import { cookies } from "next/headers";
 import { AvatarEditor } from "@/components/avatar-editor";
 import { ThemePicker, type Theme } from "@/components/theme-picker";
-import { PushToggle } from "@/components/push-toggle";
+import { NearbyToggle, PushToggle } from "@/components/push-toggle";
 import { NewUpdateDot } from "@/components/update-seen";
 import { TesterToggle } from "@/components/tester-toggle";
 import { createClient } from "@/lib/supabase/server";
@@ -93,6 +93,7 @@ export default async function Me() {
               <ThemePicker initial={theme} />
             </div>
             {v.kind === "user" && <div className="border-t border-line py-4"><PushToggle /></div>}
+            {v.kind === "user" && <div className="border-t border-line py-4"><NearbyToggle /></div>}
           </section>
         </Group>
 

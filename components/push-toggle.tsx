@@ -107,7 +107,7 @@ export function PushToggle() {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-body font-bold text-ink">알림</p>
-          <p className="text-tiny text-ink-sub">함께하는 사람이 들어오거나 장소를 고치면 알려 줘요</p>
+          <p className="text-tiny text-ink-sub">일정 시작 전, 도장 받을 때, 함께하는 사람 소식을 알려 줘요</p>
         </div>
         {canToggle && (
           <button type="button" role="switch" aria-checked={on} aria-label="알림" disabled={busy} onClick={on ? turnOff : turnOn}
@@ -130,6 +130,8 @@ const KINDS: { label: string; kinds: string[] }[] = [
   { label: "함께하는 사람 참여", kinds: ["joined"] },
   { label: "장소 고침", kinds: ["items"] },
   { label: "카드", kinds: ["stamp"] },
+  { label: "일정 시작 30분 전", kinds: ["remind"] },
+  { label: "도장 받기 알림 (여행 중 하루 한 번)", kinds: ["nudge"] },
 ];
 function KindPrefs() {
   const [off, setOff] = useState<string[] | null>(null);
@@ -165,5 +167,34 @@ function KindPrefs() {
       })}
       {failed && <li role="alert" className="py-2 text-tiny font-semibold text-point-text">바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요</li>}
     </ul>
+  );
+}
+
+/*
+  0.109.0 근처 도장 안내 (앱을 열어 둔 동안만). 이 기기에만 저장 (위치 판단도 휴대폰 안에서만, stamp-claim)
+  기본은 켬. 끄면 kkuk:nearby-off = 1
+*/
+export const NEARBY_OFF_KEY = "kkuk:nearby-off";
+export function NearbyToggle() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { try { setOn(localStorage.getItem(NEARBY_OFF_KEY) !== "1"); } catch { setOn(true); } }, []);
+  if (on === null) return null;
+  const flip = () => {
+    const next = !on; setOn(next);
+    try { if (next) localStorage.removeItem(NEARBY_OFF_KEY); else localStorage.setItem(NEARBY_OFF_KEY, "1"); } catch { /* 이번 화면만 */ }
+  };
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-body font-bold text-ink">근처 도장 안내</p>
+        <p className="text-tiny text-ink-sub">여행 중 앱을 열어 두면, 여행 도시에 들어왔을 때 도장 받을 수 있다고 알려 줘요. 위치는 휴대폰 안에서만 확인해요</p>
+      </div>
+      <button type="button" role="switch" aria-checked={on} aria-label="근처 도장 안내" onClick={flip}
+        className="press flex h-11 w-16 flex-none items-center justify-center">
+        <span className={`relative h-8 w-14 rounded-full transition-colors ${on ? "bg-point" : "bg-line-strong"}`}>
+          <span className={`absolute top-1 size-6 rounded-full bg-white transition-all ${on ? "left-7" : "left-1"}`} />
+        </span>
+      </button>
+    </div>
   );
 }
