@@ -1022,6 +1022,7 @@ function AddFab({ user, base, pick }: { user: boolean; base: string; pick?: { da
 */
 function ItemPreview({ it, warn, editHref, onClose, onPhoto }: { it: Item; warn?: string; editHref?: string; onClose: () => void; onPhoto: (i: number) => void }) {
   const [copied, setCopied] = useState("");
+  const [addrOpen, setAddrOpen] = useState(false); // 주소 칸을 누르면 전체 (2026-12-01 마루님)
   useBackClose(onClose); // 휴대폰 뒤로가기는 창만 닫기
   useEffect(() => {
     const back = document.activeElement as HTMLElement | null;
@@ -1068,7 +1069,10 @@ function ItemPreview({ it, warn, editHref, onClose, onPhoto }: { it: Item; warn?
               {rows.map((r) => (
                 <div key={r.label} className="flex min-h-12 items-center gap-3 py-2.5">
                   <dt className="w-[4.5rem] flex-none text-tiny text-ink-sub">{r.label}</dt>
-                  <dd className={"min-w-0 flex-1 break-words text-sub text-ink " + (r.label === "주소" ? "line-clamp-2" : "")} title={r.label === "주소" ? r.value : undefined}>{r.value}</dd>{/* 주소는 두 줄까지 (2026-12-01 마루님, 복사는 전체) */}
+                  {r.label === "주소" ? (
+                    <dd className="min-w-0 flex-1"><button type="button" onClick={() => setAddrOpen((o) => !o)} aria-expanded={addrOpen} aria-label={addrOpen ? `주소 접기 : ${r.value}` : `주소 전체 보기 : ${r.value}`}
+                      className={"block w-full break-words text-left text-sub text-ink " + (addrOpen ? "" : "line-clamp-2")}>{r.value}</button></dd>
+                  ) : <dd className="min-w-0 flex-1 break-words text-sub text-ink">{r.value}</dd>}{/* 주소는 두 줄까지, 누르면 전체 (2026-12-01 마루님, 복사는 전체) */}
                   {r.copy && (
                     <button type="button" onClick={() => void copy(r.value)} aria-label={`${r.label} 복사`}
                       className="press flex-none rounded-full bg-surface px-2.5 py-1 text-tiny font-bold text-ink">{copied === r.value ? "복사됨" : "복사"}</button>
