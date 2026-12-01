@@ -44,5 +44,6 @@ begin
   delete from public.notifications where trip_id = tid;
   update public.push_prefs set off_kinds = array['remind', 'nudge'] where user_id = a;
   n := private.send_trip_reminders(); r := r || '6 off made=' || n || ' | ';
+  r := r || '7 cron=' || (select count(*) from cron.job where jobname = 'kkuk-trip-reminders');
   raise exception 'RESULTS(rolled back): %', r;
 end $t$;
