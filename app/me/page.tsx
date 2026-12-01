@@ -42,8 +42,11 @@ export default async function Me() {
   const saved = (await cookies()).get("kkuk-theme")?.value;
   const theme: Theme = saved === "light" || saved === "dark" ? saved : "system";
   /* 테스터 전용 (0.106.2) : private.stamp_testers 계정만 */
-  let tester = false;
-  if (v.kind === "user") { const sb = await createClient(); const { data } = sb ? await sb.rpc("am_stamp_tester") : { data: false }; tester = data === true; }
+  let tester = false, admin = false; // admin : 업데이트 내역은 운영자(마루님)만 (0.108.2, migration 0060)
+  if (v.kind === "user") {
+    const sb = await createClient();
+    if (sb) { const [t, a] = await Promise.all([sb.rpc("am_stamp_tester"), sb.rpc("am_admin")]); tester = t.data === true; admin = a.data === true; }
+  }
   const testerOn = (await cookies()).get("stamp-tester")?.value === "1";
   const anon = v.kind === "user" && v.anon; // 손님 계정 (0.107.0)
   return (
@@ -112,10 +115,17 @@ export default async function Me() {
             <LinkRow href="/terms" label="이용약관" />
             <LinkRow href="/privacy" label="개인정보 처리방침" />
             <li>
-              <Link href="/me/updates" className="press flex min-h-14 items-center justify-between gap-3 px-4">
-                <span className="flex items-center gap-2 text-body text-ink">업데이트 내역<NewUpdateDot version={pkg.version} /></span>
-                <span className="flex items-center gap-1 text-sub text-ink-sub">버전 {pkg.version}<Icon name="right" size={18} /></span>
-              </Link>
+              {admin ? (
+                <Link href="/me/updates" className="press flex min-h-14 items-center justify-between gap-3 px-4">
+                  <span className="flex items-center gap-2 text-body text-ink">업데이트 내역<NewUpdateDot version={pkg.version} /></span>
+                  <span className="flex items-center gap-1 text-sub text-ink-sub">버전 {pkg.version}<Icon name="right" size={18} /></span>
+                </Link>
+              ) : (
+                <div className="flex min-h-14 items-center justify-between gap-3 px-4">
+                  <span className="text-body text-ink">버전</span>
+                  <span className="text-sub text-ink-sub">{pkg.version}</span>
+                </div>
+              )}
             </li>
           </ul>
         </Group>

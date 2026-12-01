@@ -5,10 +5,18 @@ import { AppShell } from "@/components/screen";
 import { CHANGELOG, formatAt } from "@/lib/changelog";
 import { MarkUpdatesSeen } from "@/components/update-seen";
 import pkg from "@/package.json";
+import { redirect } from "next/navigation";
+import { getViewer } from "@/lib/viewer";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "업데이트 내역" };
 
-export default function Updates() {
+export default async function Updates() {
+  /* 운영자(마루님)만 (2026-12-01, migration 0060). 다른 사람은 설정으로 */
+  const v = await getViewer();
+  const sb = v.kind === "user" ? await createClient() : null;
+  const { data } = sb ? await sb.rpc("am_admin") : { data: false };
+  if (data !== true) redirect("/me");
   return (
     <AppShell bottomGap={false}>
       <MarkUpdatesSeen version={pkg.version} />
