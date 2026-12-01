@@ -44,6 +44,5 @@ begin
   delete from public.notifications where trip_id = tid;
   update public.push_prefs set off_kinds = array['remind', 'nudge'] where user_id = a;
   n := private.send_trip_reminders(); r := r || '6 off made=' || n || ' | ';
-  -- 7. 알림을 켜지 않은 b 는 함께해도 안 만듦 (a 만 구독)
   raise exception 'RESULTS(rolled back): %', r;
 end $t$;
