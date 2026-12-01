@@ -1071,7 +1071,7 @@ function ItemPreview({ it, warn, editHref, onClose, onPhoto }: { it: Item; warn?
                   <dt className="w-[4.5rem] flex-none text-tiny text-ink-sub">{r.label}</dt>
                   {r.label === "주소" ? (
                     <dd className="min-w-0 flex-1"><button type="button" onClick={() => setAddrOpen((o) => !o)} aria-expanded={addrOpen} aria-label={addrOpen ? `주소 접기 : ${r.value}` : `주소 전체 보기 : ${r.value}`}
-                      className={"block w-full break-words text-left text-sub text-ink " + (addrOpen ? "" : "line-clamp-2")}>{r.value}</button></dd>
+                      className={"w-full break-words text-left text-sub text-ink " + (addrOpen ? "block" : "line-clamp-2") /* block 과 같이 쓰면 줄임이 풀린다 */}>{r.value}</button></dd>
                   ) : <dd className="min-w-0 flex-1 break-words text-sub text-ink">{r.value}</dd>}{/* 주소는 두 줄까지, 누르면 전체 (2026-12-01 마루님, 복사는 전체) */}
                   {r.copy && (
                     <button type="button" onClick={() => void copy(r.value)} aria-label={`${r.label} 복사`}
