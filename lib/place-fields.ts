@@ -9,9 +9,9 @@ import { airlineOf } from "@/lib/airlines";
 export type Details = Record<string, string>;
 export type FieldDef = { key: string; label: string; placeholder?: string; type?: "text" | "time"; half?: boolean; max?: number; unit?: string /* 숫자만 받고 뒤에 단위를 붙인다 (예 : 명) */ };
 
-/* 수단마다 아이콘 (2026-11-17 마루님 : 일정에서 번호 대신 수단 아이콘, "차" → "자동차", 도보 추가. 2026-12-01 택시 추가) */
+/* 수단마다 아이콘 (2026-11-17 마루님 : 일정에서 번호 대신 수단 아이콘, "차" → "자동차", 도보 추가. 2026-12-01 택시, 지하철 추가) */
 export const MODES = [
-  { code: "flight", label: "비행기", icon: "plane" }, { code: "train", label: "기차", icon: "train" }, { code: "bus", label: "버스", icon: "bus" },
+  { code: "flight", label: "비행기", icon: "plane" }, { code: "train", label: "기차", icon: "train" }, { code: "subway", label: "지하철", icon: "subway" }, { code: "bus", label: "버스", icon: "bus" },
   { code: "ship", label: "배", icon: "ship" }, { code: "car", label: "자동차", icon: "car" }, { code: "taxi", label: "택시", icon: "taxi" }, { code: "walk", label: "도보", icon: "foot" },
 ] as const;
 export type ModeCode = (typeof MODES)[number]["code"];
@@ -179,7 +179,8 @@ export function guessCategory(types?: string[]): { category: string; mode?: stri
   if (!types?.length) return null;
   const has = (re: RegExp) => types.some((t) => re.test(t));
   if (has(/^airport$|^international_airport$/)) return { category: "transport", mode: "flight" };
-  if (has(/^(train_station|subway_station|light_rail_station)$/)) return { category: "transport", mode: "train" };
+  if (has(/^subway_station$/)) return { category: "transport", mode: "subway" };
+  if (has(/^(train_station|light_rail_station)$/)) return { category: "transport", mode: "train" };
   if (has(/^bus_station$/)) return { category: "transport", mode: "bus" };
   if (has(/^ferry_terminal$/)) return { category: "transport", mode: "ship" };
   if (has(/^transit_station$/)) return { category: "transport" };

@@ -6,6 +6,7 @@
 export type Update = { at: string; version: string; items: string[] };
 
 export const CHANGELOG: Update[] = [
+  { at: "2026-12-01 15:05", version: "0.107.6", items: ["이동 수단에 지하철을 추가했어요. 지하철역을 검색해 넣으면 지하철로 골라져요"] },
   { at: "2026-12-01 15:00", version: "0.107.5", items: ["이동 수단에 택시를 추가했어요"] },
   { at: "2026-12-01 14:20", version: "0.107.4", items: ["예상 경비가 0원인 장소는 일정 카드에 경비를 보이지 않아요"] },
   { at: "2026-11-29 21:40", version: "0.107.3", items: ["장소 카드를 꾹 눌러 집으면 화면은 멈추고 카드만 움직여요"] },
