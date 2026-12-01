@@ -12,7 +12,7 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 /* ---------- 아이콘 (선 1.75, 둥근 끝) ---------- */
 type IconName =
   | "plus" | "bell" | "home" | "cal" | "map" | "user" | "arrow" | "camera"
-  | "clock" | "won" | "wifi-off" | "lock" | "grip" | "x" | "back" | "right" | "refresh" | "image" | "alert" | "stamp" | "pencil" | "gear" | "sun" | "moon" | "device" | "check" | "book" | "link" | "heart" | "chat" | "send" | "users" | "up" | "pin" | "share" | "list" | "globe" | "trash" | "plane" | "more" | "chevron-down" | "star" | "menu" | "swap" | "train" | "bus" | "ship" | "car" | "foot" | "search" | "logout";
+  | "clock" | "won" | "wifi-off" | "lock" | "grip" | "x" | "back" | "right" | "refresh" | "image" | "alert" | "stamp" | "pencil" | "gear" | "sun" | "moon" | "device" | "check" | "book" | "link" | "heart" | "chat" | "send" | "users" | "up" | "pin" | "share" | "list" | "globe" | "trash" | "plane" | "more" | "chevron-down" | "star" | "menu" | "swap" | "train" | "bus" | "ship" | "car" | "taxi" | "foot" | "search" | "logout";
 const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
   menu: <path d="M5 7h14M5 12h14M5 17h14" />,
@@ -20,6 +20,7 @@ const PATHS: Record<IconName, ReactNode> = {
   bus: <><rect x="4.5" y="4" width="15" height="13" rx="2.5" /><path d="M4.5 11h15M8.5 14h.01M15.5 14h.01M7.5 17v2.5M16.5 17v2.5" /></>,
   ship: <><path d="M3.5 15.5 5 19.5h14l1.5-4L12 12.5z" /><path d="M7 14V8.5h10V14M12 5v3.5" /><path d="M3 21c1.5 0 1.5-.8 3-.8s1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8" /></>,
   car: <><path d="M5 16.5V12l2-4.5h10l2 4.5v4.5" /><path d="M3.5 12h17v4.5h-17zM7 16.5V19M17 16.5V19" /><path d="M7.5 14.3h.01M16.5 14.3h.01" /></>,
+  taxi: <><path d="M5 16.5V12l2-4.5h10l2 4.5v4.5" /><path d="M3.5 12h17v4.5h-17zM7 16.5V19M17 16.5V19" /><path d="M7.5 14.3h.01M16.5 14.3h.01" /><path d="M10 7.5V5h4v2.5" /></>,
   foot: <><path d="M8 4c1.6 0 2.5 1.9 2.5 4.2S9.7 12.5 8 12.5 5.5 10.5 5.5 8.2 6.4 4 8 4z" /><path d="M6 14.5h4l-.3 2.3a1.8 1.8 0 0 1-3.4 0z" /><path d="M16 7.5c1.6 0 2.5 1.9 2.5 4.2s-.8 4.3-2.5 4.3-2.5-2-2.5-4.3.9-4.2 2.5-4.2z" /><path d="M14 18h4l-.3 2.3a1.8 1.8 0 0 1-3.4 0z" /></>,
   swap: <><path d="M8 4v16M4 8l4-4 4 4" /><path d="M16 20V4M12 16l4 4 4-4" /></>,
   bell: <><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7z" /><path d="M10 19a2 2 0 0 0 4 0" /></>,
@@ -185,7 +186,7 @@ export function StatTile({ label, value, caption, tone, icon }: { label: string;
 
 /* 일정의 장소 카드 (피그마 PinCard) */
 export function PinCard({ index, mark, time, timeEnd, badge, category, title, desc, detail, editedBy, editedFace, editedAgo, last, href, photo, photoCount, warn, corner, onPhoto, onOpen }: {
-  index: number; mark?: "dot" | "plane" | "train" | "bus" | "ship" | "car" | "foot"; /* 이동 수단 아이콘(비행기는 공항 이름 포함, 2026-11-17 모든 수단) / 점(메모) : 번호 대신 */ time?: string; timeEnd?: string /* 이동의 도착 시간 */; badge?: string /* 숙소 체크인, n박째, 체크아웃 */; category: Category; title: string; desc?: string; detail?: string; editedBy?: string; editedFace?: string; editedAgo?: string; last?: boolean; href?: string; photo?: string; photoCount?: number;
+  index: number; mark?: "dot" | "plane" | "train" | "bus" | "ship" | "car" | "taxi" | "foot"; /* 이동 수단 아이콘(비행기는 공항 이름 포함, 2026-11-17 모든 수단) / 점(메모) : 번호 대신 */ time?: string; timeEnd?: string /* 이동의 도착 시간 */; badge?: string /* 숙소 체크인, n박째, 체크아웃 */; category: Category; title: string; desc?: string; detail?: string; editedBy?: string; editedFace?: string; editedAgo?: string; last?: boolean; href?: string; photo?: string; photoCount?: number;
   onOpen?: () => void /* 링크 대신 누르면 할 일 (메모 미리보기, 2026-11-17) */;
   onPhoto?: () => void /* 사진을 누르면 크게 보기 (2026-11-17 마루님 "리스트에서도") */; warn?: string /* 영업시간 경고 */; corner?: ReactNode /* 오른쪽 위 작은 버튼 (길찾기). 링크 밖에 겹쳐 두어 따로 눌린다 (2026-11-16 마루님 "카드가 길어지지 않게") */;
 }) {
