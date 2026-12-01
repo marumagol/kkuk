@@ -1,6 +1,6 @@
 {
   "name": "kkuk",
-  "version": "0.107.6",
+  "version": "0.108.0",
   "private": true,
   "scripts": {
     "dev": "next dev",

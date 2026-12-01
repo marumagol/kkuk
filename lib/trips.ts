@@ -19,7 +19,7 @@ import type { Tier } from "@/lib/card-tier";
 const CATEGORY: Record<string, Category> = { transport: "이동", food: "식사", sight: "관광", shopping: "쇼핑", stay: "숙소", etc: "기타", memo: "메모" };
 
 type Row = {
-  id: string; title: string; start_date: string; end_date: string; time_zone: string; removed_at: string | null;
+  id: string; title: string; start_date: string; end_date: string; time_zone: string; removed_at: string | null; day_titles?: (string | null)[] | null;
   trip_cities: { name: string; sort_order: number; country_code: string | null; country_icon: string | null }[];
   trip_members: { user_id: string | null; display_name: string; role: string; removed_at: string | null; created_at: string }[];
 };
@@ -46,7 +46,7 @@ const base = (r: Row): Trip => ({
   members: members(r), days: [], undated: [],
 });
 
-const SELECT = "id, title, start_date, end_date, time_zone, removed_at, trip_cities(name, sort_order, country_code, country_icon), trip_members(user_id, display_name, role, removed_at, created_at)";
+const SELECT = "id, title, start_date, end_date, time_zone, removed_at, day_titles, trip_cities(name, sort_order, country_code, country_icon), trip_members(user_id, display_name, role, removed_at, created_at)";
 
 /* 내 여행 목록 (삭제된 여행 빼고) */
 export const loadTrips = cache(async (v: Viewer): Promise<Trip[]> => {
@@ -139,7 +139,7 @@ export const loadTrip = cache(async (v: Viewer, id: string): Promise<TripResult>
   ]);
   trip.members = trip.members.map((m) => ({ ...m, avatar: m.userId ? face.get(m.userId) : undefined }));
   const len = daysBetween(trip.start, trip.end) + 1;
-  trip.days = Array.from({ length: len }, () => ({ items: [] as Item[] }));
+  trip.days = Array.from({ length: len }, (_, i) => ({ ...(r.day_titles?.[i] ? { title: r.day_titles[i]! } : {}), items: [] as Item[] })); // 일차별 주제 (0059)
   for (const it of (rows ?? []) as PlaceRow[]) {
     // 예상 경비 0원은 없는 것으로 (2026-12-01 마루님 "0원일 땐 미노출")
     const cost = it.estimated_cost && it.cost_currency ? formatMoney(it.estimated_cost, it.cost_currency) : "";

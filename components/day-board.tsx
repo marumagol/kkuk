@@ -15,7 +15,7 @@ import { GateButton, AlertDialog } from "@/components/gate";
 import { BottomDock } from "@/components/screen";
 import { Toast, TOAST_MS } from "@/components/toast";
 import { DayMap, type DayPoint } from "@/components/day-map";
-import { reorderPlaces, moveItem, deletePlace, setItemTimes, setStayAt } from "@/app/actions";
+import { reorderPlaces, moveItem, deletePlace, setItemTimes, setStayAt, setDayTitle } from "@/app/actions";
 import { useRouter } from "next/navigation";
 import { safeCall } from "@/lib/safe-call";
 import { addDays, md, weekday, type Item } from "@/lib/mock";
@@ -103,6 +103,23 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
   const U = len; // 날짜 미정 칸 번호
   const fromProps = useCallback(() => withStays([...days.map((d) => d.items), undated], len), [days, undated, len]);
   const [cols, setCols] = useState<Item[][]>(fromProps);
+  /* 일차별 주제 (2026-12-01 마루님 "3일차 온천 즐기는 날!") : 날짜 옆 연필로 바로 쓰기. 칩에는 줄여서, 날짜 머리에는 전체 */
+  const [titles, setTitles] = useState<string[]>(() => days.map((d) => d.title ?? ""));
+  useEffect(() => { setTitles(days.map((d) => d.title ?? "")); }, [days]);
+  const [titleEdit, setTitleEdit] = useState<string | null>(null); // 쓰는 중인 글자 (null = 안 씀)
+  const titleBusy = useRef(false);
+  const saveTitle = async (c: number) => {
+    if (titleEdit == null || titleBusy.current) return;
+    const t = titleEdit.trim();
+    setTitleEdit(null);
+    if (t === (titles[c] ?? "")) return;
+    const prev = titles;
+    setTitles((x) => x.map((v, i) => (i === c ? t : v)));
+    titleBusy.current = true;
+    const r = await safeCall(() => setDayTitle(tripId, c, t));
+    titleBusy.current = false;
+    if (r && "error" in r && r.error) { setTitles(prev); setMsg(r.error); }
+  };
   const [dragId, setDragId] = useState<string | null>(null);
   const [sel, setSel] = useState(jumpUndated && undated.length ? U : initialDay === 0 && days.length > 1 ? ALL : Math.min(Math.max(initialDay, 1), len) - 1); // ALL = 전체 (2026-11-16 마루님)
   const [editing, setEditing] = useState(false);
@@ -308,6 +325,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
   const tabsH = () => (document.querySelector<HTMLElement>("[data-trip-tabs]")?.offsetHeight ?? 0);
   const sheetTop = () => (sheet.current ? sheet.current.getBoundingClientRect().top + scrollY - tabsH() : 0);
   const pickDay = (c: number) => {
+    setTitleEdit(null);
     setSel(c); setUndo(null); setPicked([]); if (c === ALL) endEdit(); // 전체에서는 편집하지 않는다
     // 시트를 끌어 올려 둔 상태면 새 날의 맨 위부터
     if (scrollY > sheetTop()) scrollTo({ top: sheetTop(), behavior: "smooth" });
@@ -588,6 +606,7 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
         className={"press flex h-10 flex-none items-center rounded-full px-4 text-sub font-bold transition-colors " +
           (over ? "bg-point-soft text-point-text ring-2 ring-point" : on ? "bg-btn text-on-btn" : dragId ? "border border-dashed border-point bg-surface text-ink" : empty ? "border border-dashed border-line-strong bg-transparent text-ink-sub/70" : "border border-line-strong bg-surface text-ink-sub")}>
         {label}
+        {c !== U && c !== ALL && titles[c] && <span className="ml-1.5 max-w-[6.5em] truncate font-semibold opacity-75">{titles[c]}</span>}
       </button>
     );
   };
@@ -708,7 +727,11 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
         <div className={"flex items-end justify-between gap-2 px-5 pb-3 pt-1 " + (finding ? "hidden" : "")}>
           <h2 className="min-w-0 truncate text-title font-extrabold text-ink">
             {sel === ALL ? <>전체 일정 <span className="font-semibold text-ink-sub">{len}일</span></> : sel === U ? "날짜 미정" : <>{md(d!)} ({weekday(d!)})</> /* 위 칩에 몇 일차인지 보이니 날짜만 (2026-11-17 마루님) */}
-            {sel !== U && sel !== ALL && days[sel]?.title && <span className="block truncate text-sub font-semibold text-ink-sub">{days[sel].title}</span>}
+            {sel !== U && sel !== ALL && editable && titleEdit == null && (
+              <button type="button" onClick={() => setTitleEdit(titles[sel] ?? "")} aria-label={`${sel + 1}일차 주제 ${titles[sel] ? "수정" : "쓰기"}`}
+                className="press -my-2 ml-0.5 inline-flex size-9 items-center justify-center rounded-full align-middle text-ink-sub"><Icon name="pencil" size={16} /></button>
+            )}
+            {sel !== U && sel !== ALL && titleEdit == null && titles[sel] && <span className="block whitespace-normal break-words text-sub font-semibold text-ink-sub">{titles[sel]}</span>}
             {/* 예상 비용 알약 (2026-11-17 마루님 "이날" 빼고 다듬기) */}
             {dayCost && (
               <span className="mt-1.5 flex w-fit max-w-full items-center gap-1 rounded-full bg-surface-soft px-2.5 py-1 text-tiny font-semibold text-ink-sub">
@@ -726,6 +749,21 @@ export function DayBoard({ tripId, start, days, undated, editable, canAdd, user,
             )}
           </div>
         </div>
+
+        {titleEdit != null && sel !== U && sel !== ALL && !finding && (
+          <form className="flex items-center gap-2 px-5 pb-3" onSubmit={(e) => { e.preventDefault(); void saveTitle(sel); }}>
+            <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-field border border-line-strong bg-surface px-3 focus-within:border-point">
+              <span className="sr-only">{sel + 1}일차 주제</span>
+              <input autoFocus value={titleEdit} placeholder="예 : 온천 즐기는 날" enterKeyHint="done"
+                onChange={(e) => setTitleEdit([...e.target.value].slice(0, 20).join(""))}
+                onKeyDown={(e) => { if (e.key === "Escape") setTitleEdit(null); }}
+                className="min-w-0 flex-1 bg-transparent text-body text-ink outline-none placeholder:text-ink-sub/60" />
+              <span className="flex-none text-tiny tabular-nums text-ink-sub">{[...titleEdit].length}/20</span>
+            </label>
+            <button type="button" onClick={() => setTitleEdit(null)} className="press h-11 flex-none rounded-full px-3 text-sub font-bold text-ink-sub">취소</button>
+            <button type="submit" className="press h-11 flex-none rounded-full bg-btn px-4 text-sub font-bold text-on-btn">저장</button>
+          </form>
+        )}
 
         <div ref={listRef} className={"px-5 " + (finding ? "hidden" : "")}
           onTouchStart={(e) => {
@@ -1030,7 +1068,7 @@ function ItemPreview({ it, warn, editHref, onClose, onPhoto }: { it: Item; warn?
               {rows.map((r) => (
                 <div key={r.label} className="flex min-h-12 items-center gap-3 py-2.5">
                   <dt className="w-[4.5rem] flex-none text-tiny text-ink-sub">{r.label}</dt>
-                  <dd className="min-w-0 flex-1 break-words text-sub text-ink">{r.value}</dd>
+                  <dd className={"min-w-0 flex-1 break-words text-sub text-ink " + (r.label === "주소" ? "line-clamp-2" : "")} title={r.label === "주소" ? r.value : undefined}>{r.value}</dd>{/* 주소는 두 줄까지 (2026-12-01 마루님, 복사는 전체) */}
                   {r.copy && (
                     <button type="button" onClick={() => void copy(r.value)} aria-label={`${r.label} 복사`}
                       className="press flex-none rounded-full bg-surface px-2.5 py-1 text-tiny font-bold text-ink">{copied === r.value ? "복사됨" : "복사"}</button>

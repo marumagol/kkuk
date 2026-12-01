@@ -356,6 +356,18 @@ export async function setStayAt(tripId: string, stayId: string, key: string, aft
   revalidatePath(`/trips/${tripId}`);
 }
 
+/* 일차별 주제 (2026-12-01, migration 0059). day 는 0 = 1일차, 빈 글자면 지우기. 최대 20자, 권한은 DB(주인, 편집 가능) */
+export async function setDayTitle(tripId: string, day: number, title: string): Promise<CreateTripResult> {
+  const t = String(title ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(tripId) || !Number.isInteger(day) || day < 0 || day >= MAX_TRIP_DAYS) return { error: "주제를 저장하지 못했어요. 새로고침한 뒤 다시 시도해 주세요" };
+  if ([...t].length > 20) return { error: "주제는 20자까지 쓸 수 있어요" };
+  const sb = await createClient();
+  if (!sb) return { error: "아직 로그인 서버가 연결되지 않아 저장할 수 없어요" };
+  const { data, error } = await sb.rpc("set_day_title", { p_trip: tripId, p_day: day, p_title: t });
+  if (error || data !== true) return { error: "주제를 저장하지 못했어요. 수정할 권한이 없거나 인터넷 연결을 확인해 주세요" };
+  revalidatePath(`/trips/${tripId}`);
+}
+
 /* 날짜를 넘어 끌어서 옮기기 (여행 메뉴 개편, migration 0030). 옮길 날(null = 날짜 미정)과 그 날의 새 순서 */
 export async function moveItem(tripId: string, itemId: string, day: number | null, ids: string[]): Promise<CreateTripResult> {
   const uuid = /^[0-9a-f-]{36}$/i;
