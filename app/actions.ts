@@ -17,7 +17,7 @@ import { MAX_TRIP_DAYS, MAX_CITIES, MAX_TRIP_TITLE, MAX_PLACE_TITLE, MAX_PLACE_A
 export async function signOut() {
   if (supabaseEnv()) {
     const sb = await createClient();
-    await sb!.auth.signOut();
+    await sb!.auth.signOut({ scope: "local" }); // 이 기기만. 기본값(global)은 다른 기기 로그인까지 모두 풀어 버린다 (0.111.1)
   }
   (await cookies()).delete(PREVIEW_COOKIE);
   redirect("/?out=1"); // out : 오프라인용으로 저장한 화면을 지우는 신호 (public/sw.js)
