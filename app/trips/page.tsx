@@ -8,8 +8,8 @@ import { AppShell, MainTabs, MockNote } from "@/components/screen";
 import { GateButton, GateCta } from "@/components/gate";
 import { Icon } from "@/components/kit";
 import { getViewer } from "@/lib/viewer";
-import { upcomingOf, pastOf, periodText, placeCount, ddayOf, tripLength } from "@/lib/mock";
-import { loadTrips, loadTripHubs } from "@/lib/trips";
+import { upcomingOf, pastOf, statusOf, todayOf, periodText, placeCount, ddayOf, tripLength } from "@/lib/mock";
+import { loadTrips, loadTripHubs, loadTripCards } from "@/lib/trips";
 import { TripLists, type ListTrip } from "@/components/trip-lists";
 
 export const metadata = { title: "여행" };
@@ -22,7 +22,9 @@ export default async function Trips({ searchParams }: { searchParams: Promise<{ 
   const past = pastOf(trips);
 
   const hasTrips = next.length + past.length > 0;
-  const hubs = hasTrips ? await loadTripHubs(viewer, next.map((t) => t.id)) : {}; // 다가오는 여행 카드 숫자 (2026-11-17)
+  // 다가오는 여행 카드 숫자 (2026-11-17), 다녀온 여행의 카드 수 (2026-12-02)
+  const [hubs, cards] = hasTrips ? await Promise.all([loadTripHubs(viewer, next.map((t) => t.id)), loadTripCards(viewer, past)]) : [{}, {}];
+  const now = next.filter((t) => statusOf(t, todayOf(t)) === "ongoing"); // 여행 중은 탭 위에 따로 (2026-12-02)
   const addBtn = (
     <GateButton label="여행 만들기" href="/trips/new"
       className="press flex size-11 items-center justify-center rounded-full bg-surface text-ink">
@@ -38,7 +40,7 @@ export default async function Trips({ searchParams }: { searchParams: Promise<{ 
 
   const row = (t: (typeof trips)[number], done: boolean): ListTrip => ({
     id: t.id, title: t.title, sub: periodText(t), start: t.start, end: t.end, nights: tripLength(t) - 1, places: placeCount(t),
-    cities: t.cities, country: t.country, icon: t.countryIcon, ...(done ? {} : { dday: ddayOf(t) }),
+    cities: t.cities, cards: cards[t.id] ?? 0, country: t.country, icon: t.countryIcon, ...(done ? {} : { dday: ddayOf(t) }),
   });
 
   return (
@@ -49,7 +51,7 @@ export default async function Trips({ searchParams }: { searchParams: Promise<{ 
       </header>
       {viewer.kind === "preview" && <MockNote />}
       {notes}
-      {hasTrips ? <TripLists upcoming={next.map((t) => row(t, false))} past={past.map((t) => row(t, true))} hubs={hubs} /> : <div className="flex flex-col gap-6 px-5 pt-2">
+      {hasTrips ? <TripLists now={now.map((t) => row(t, false))} upcoming={next.filter((t) => !now.includes(t)).map((t) => row(t, false))} past={past.map((t) => row(t, true))} hubs={hubs} /> : <div className="flex flex-col gap-6 px-5 pt-2">
         <EmptyState title="아직 여행이 없어요" desc="다가오는 여행과 다녀온 여행이 여기에 모여요"
           action={<GateCta href="/trips/new">여행 만들기</GateCta>} />
       </div>}

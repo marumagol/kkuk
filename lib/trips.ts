@@ -634,6 +634,17 @@ export const loadBooking = cache(async (v: Viewer, tripId: string, id: string): 
 
 /* 여행 탭 다가오는 여행 카드 (2026-11-17 마루님 "할 일 허브") : 준비율, 챙길 것, 남은 예약, 날짜 미정 장소, 마감이 가장 가까운 할 일 */
 export type TripHub = { items: { done: number; total: number }; resLeft: number; undated: number; pct: number; next: { title: string; due: string | null; kind: "item" | "reservation"; id: string } | null };
+/* 여행 탭 다녀온 여행 줄의 "카드 N장" (2026-12-02 마루님) : 그 여행에서 받은 도장 수 = 카드 수. 미리보기는 도시 수 */
+export const loadTripCards = cache(async (v: Viewer, trips: Trip[]): Promise<Record<string, number>> => {
+  if (v.kind === "preview") return Object.fromEntries(trips.map((t) => [t.id, t.cities.length]));
+  if (v.kind !== "user" || !trips.length) return {};
+  const sb = (await createClient())!;
+  const { data } = await sb.from("stamp_grants").select("trip_id").eq("user_id", v.id).in("trip_id", trips.map((t) => t.id));
+  const n: Record<string, number> = {};
+  (data ?? []).forEach((g: { trip_id: string }) => { n[g.trip_id] = (n[g.trip_id] ?? 0) + 1; });
+  return n;
+});
+
 export const loadTripHubs = cache(async (v: Viewer, tripIds: string[]): Promise<Record<string, TripHub>> => {
   if (v.kind === "preview") return Object.fromEntries(tripIds.map((id) => [id, { items: { done: 8, total: 20 }, resLeft: 3, undated: 4, pct: 40, next: { title: "비에이 투어 예약", due: "2026-12-20", kind: "reservation" as const, id: "" } }]));
   if (v.kind !== "user" || !tripIds.length) return {};
