@@ -4,6 +4,7 @@
   - 다가오는 여행은 할 일 허브 카드(준비율, 챙길 것, 남은 예약, 날짜 미정 장소, 칸을 누르면 준비/일정으로)
   - 다녀온 여행은 해마다 묶어 박 수와 장소 수
   - 2026-12-02 마루님 "지도 영역은 자리만 차지한다" → 위쪽 발자취 지도와 누적 요약(나라, 도시, 박)을 뺐다 (0.109.1)
+  - 바탕은 홈처럼 화면 바탕(bg) 위에 흰 카드(surface), 카드 안 칸은 바탕색 (0.109.2)
 */
 import { useState } from "react";
 import Link from "next/link";
@@ -22,10 +23,10 @@ export function TripLists({ upcoming, past, hubs }: { upcoming: ListTrip[]; past
   const tab = tabPick ?? (upcoming.length || !past.length ? "upcoming" : "past");
   return (
     <section className="flex flex-col gap-4 px-5 pb-2 pt-2">
-      <div role="tablist" aria-label="여행 나눠 보기" className="flex gap-1 rounded-btn bg-bg p-1">
+      <div role="tablist" aria-label="여행 나눠 보기" className="flex gap-1 rounded-btn bg-surface p-1">
         {([["upcoming", "다가오는 여행", upcoming.length, "bg-point"], ["past", "다녀온 여행", past.length, "bg-deep"]] as const).map(([k, label, n, dot]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={"press flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[14px] text-sub font-bold " + (tab === k ? "bg-surface text-ink shadow-sm" : "text-ink-sub")}>
+            className={"press flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[14px] text-sub font-bold " + (tab === k ? "bg-deep text-on-deep" : "text-ink-sub")}>
             <span className={"size-2 rounded-full " + dot} />{label} {n}
           </button>
         ))}
@@ -33,15 +34,15 @@ export function TripLists({ upcoming, past, hubs }: { upcoming: ListTrip[]; past
       <div role="tabpanel" className="flex flex-col gap-3">
         {tab === "upcoming" ? (
           upcoming.length ? upcoming.map((t) => <Hub key={t.id} t={t} hub={hubs[t.id]} />)
-            : <p className="rounded-pin bg-bg px-4 py-6 text-center text-sub text-ink-sub">다가오는 여행이 없어요</p>
+            : <p className="rounded-card bg-surface px-4 py-6 text-center text-sub text-ink-sub">다가오는 여행이 없어요</p>
         ) : past.length ? (
           [...new Set(past.map((t) => t.start.slice(0, 4)))].map((y) => (
-            <div key={y} className="flex flex-col">
-              <h3 className="pb-1 pt-2 text-tiny font-bold text-ink-sub">{y}년</h3>
+            <div key={y} className="flex flex-col rounded-card bg-surface px-4 pb-1 pt-2">
+              <h3 className="pb-1 pt-1 text-tiny font-bold text-ink-sub">{y}년</h3>
               {past.filter((t) => t.start.startsWith(y)).map((t) => <PastRow key={t.id} t={t} />)}
             </div>
           ))
-        ) : <p className="rounded-pin bg-bg px-4 py-6 text-center text-sub text-ink-sub">아직 다녀온 여행이 없어요</p>}
+        ) : <p className="rounded-card bg-surface px-4 py-6 text-center text-sub text-ink-sub">아직 다녀온 여행이 없어요</p>}
       </div>
     </section>
   );
@@ -76,13 +77,13 @@ function Hub({ t, hub }: { t: ListTrip; hub?: TripHub }) {
   const tone = t.dday?.tone === "hot" ? "bg-hot text-white" : "bg-point-soft text-point-text";
   /* 칸을 누르면 바로 그 화면으로 : 챙길 것, 예약 남음 → 준비 / 날짜 미정 → 일정 (2026-11-17 마루님) */
   const stat = (href: string, icon: "check" | "book" | "pin", label: string, value: string, warn?: boolean) => (
-    <Link href={href} className="press flex flex-col gap-1 rounded-field bg-surface px-2.5 py-2.5">
+    <Link href={href} className="press flex flex-col gap-1 rounded-field bg-bg px-2.5 py-2.5">
       <span className="flex items-center gap-1 text-micro font-semibold text-ink-sub"><Icon name={icon} size={13} />{label}</span>
       <b className={"text-body font-extrabold tabular-nums " + (warn ? "text-point-text" : "text-ink")}>{value}</b>
     </Link>
   );
   return (
-    <div className="flex flex-col gap-3.5 rounded-card bg-bg p-4">
+    <div className="flex flex-col gap-3.5 rounded-card bg-surface p-4">
       <Link href={`/trips/${t.id}`} className="press flex items-center gap-3">
         <Flag t={t} />
         <span className="min-w-0 flex-1">
