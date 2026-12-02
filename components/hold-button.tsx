@@ -8,9 +8,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export const HOLD_MS = 800;
 
-export function HoldButton({ onStart, onComplete, onShort, disabled, label, holdingLabel = "꾹 누르고 있어요", className = "h-14 text-[16px]", ring }: {
+export function HoldButton({ onStart, onComplete, onShort, disabled, label, holdingLabel = "꾹 누르고 있어요", className = "h-14 text-[16px]", ring, paper }: {
   onStart?: () => boolean; onComplete: () => void; onShort?: () => void; disabled?: boolean;
   label: ReactNode; holdingLabel?: ReactNode; className?: string;
+  /* paper : 여권 속지 위(0.111.0). 다크 모드에서도 종이 색 그대로 */
+  paper?: boolean;
   /* ring : 원형 도장 버튼 + 둘레 링 게이지 (0.89.0 도장 받기 카드). 숫자는 지름(px) */
   ring?: number;
 }) {
@@ -61,12 +63,13 @@ export function HoldButton({ onStart, onComplete, onShort, disabled, label, hold
         className={"group relative flex-none select-none rounded-full [-webkit-touch-callout:none] [touch-action:none] disabled:opacity-60 " + className}
         style={{ width: ring, height: ring }}>
         <svg aria-hidden width={ring} height={ring} className="absolute inset-0 -rotate-90">
-          <circle cx={ring / 2} cy={ring / 2} r={R} fill="none" stroke="var(--color-line)" strokeWidth={3} />
+          <circle cx={ring / 2} cy={ring / 2} r={R} fill="none" stroke={paper ? "var(--color-paper-ring)" : "var(--color-line)"} strokeWidth={3} />
           <circle cx={ring / 2} cy={ring / 2} r={R} fill="none" stroke="var(--color-point, #FF5A36)" strokeWidth={4} strokeLinecap="round"
             strokeDasharray={C} strokeDashoffset={on ? 0 : C}
             style={{ transition: `stroke-dashoffset ${dur} ${holding ? "linear" : "ease-out"}` }} />
         </svg>
-        <span className={"absolute inset-[12px] flex flex-col items-center justify-center rounded-full border-2 border-dashed transition-colors duration-300 " + (on ? "border-point bg-point-soft text-point-text " : "border-line-strong bg-surface-soft text-ink-sub ") + (holding ? "hold-tense" : "")}>
+        <span className={"absolute inset-[12px] flex flex-col items-center justify-center rounded-full border-2 border-dashed transition-colors duration-300 " + (paper ? (on ? "border-point bg-stamp-wash text-stamp-ink " : "border-stamp-dash bg-point/[.04] text-stamp-ink ")
+          : on ? "border-point bg-point-soft text-point-text " : "border-line-strong bg-surface-soft text-ink-sub ") + (holding ? "hold-tense" : "")}>
           {holding ? holdingLabel : label}
         </span>
       </button>

@@ -19,7 +19,6 @@ import { NEARBY_OFF_KEY } from "@/components/push-toggle";
 /* 도장 그림과 받는 연출(여권, 카드)은 무거워서 꾹 누르기 시작할 때 미리 불러온다 (2026-11-25 전수 점검, 일정 화면 첫 로드 줄이기) */
 const loadReveal = () => import("@/components/stamp-reveal");
 const StampReveal = dynamic(() => loadReveal().then((m) => m.StampReveal), { ssr: false });
-const StampFace = dynamic(() => import("@/components/stamp-face").then((m) => m.StampFace), { ssr: false });
 
 type State = { kind: "idle" } | { kind: "denied" } | { kind: "error"; text: string } | { kind: "done"; r: Extract<ClaimResult, { ok: true }> };
 
@@ -127,43 +126,113 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
       : `${state.r.city} 카드를 받았어요. 함께하는 사람도 같이 받아요`
     : state.kind === "denied" ? "위치를 허용하면 카드를 받을 수 있어요. 브라우저 설정에서 위치를 켜 주세요"
     : state.kind === "error" ? state.text
-    : hint ? "조금 더 꾹 눌러 주세요. 게이지가 다 차면 도장이 찍혀요" : null;
+    : hint ? "조금 더 꾹 눌러 주세요. 둘레가 다 차면 도장이 찍혀요" : null;
+
+  /* 0.111.0 A안 (2026-12-02 마루님) : 큰 카드 대신 여권 칩. 받을 카드 수를 세고, 다 받았으면 숨긴다 */
+  const [left, setLeft] = useState<StampTarget[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadStampTargets(tripId).then((t) => { if (alive && "targets" in t) setLeft(t.targets.filter((c) => !c.got)); }).catch(() => {});
+    return () => { alive = false; };
+  }, [tripId]);
+  /* 받은 도시는 목록에서 뺀다 */
+  useEffect(() => {
+    if (state.kind === "done") setLeft((l) => l && l.filter((c) => c.name !== state.r.city));
+  }, [state]);
+
+  const [open, setOpen] = useState(false);
+  const show = () => { setState({ kind: "idle" }); setHint(false); setOpen(true); void loadReveal(); };
+  /* 여권이 열려 있는 동안 뒤 화면이 밀리지 않게, Esc 로 닫기 */
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !reveal) setOpen(false); };
+    window.addEventListener("keydown", esc);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", esc); };
+  }, [open, reveal]);
+
+  /* 도착 알림 : 그 도시에 처음 들어온 걸 알았을 때 한 번만 아래에 잠깐 */
+  const [arrived, setArrived] = useState<string | null>(null);
+  useEffect(() => {
+    if (!nearby) return;
+    const key = `kkuk:arrive:${tripId}:${nearby}`;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch { /* 저장 못 해도 한 번은 보여 준다 */ }
+    setArrived(nearby);
+    const t = setTimeout(() => setArrived(null), 6000);
+    return () => clearTimeout(t);
+  }, [nearby, tripId]);
+
+  const hidden = left !== null && left.length === 0 && !open && !reveal;
+  if (hidden) return null;
+  const target = nearby ?? (left && left.length === 1 ? left[0].name : city);
+  const count = left?.length ?? 0;
 
   return (
-    <section className={(inset ? "mx-5 mt-4 " : "") + "flex flex-col gap-3 rounded-card bg-surface px-5 pb-5 pt-5"} aria-label="도장 받기">
+    <>
       {reveal && (
         <StampReveal city={state.kind === "done" ? state.r.city : null} country={state.kind === "done" ? state.r.country : null} visits={state.kind === "done" ? state.r.visits : undefined} card={state.kind === "done" ? state.r.card : null}
-          title={state.kind === "done" && state.r.status === "already" ? "이미 받은 카드" : "입국!"} sub={msg ?? ""} onClose={() => setReveal(false)} />
+          title={state.kind === "done" && state.r.status === "already" ? "이미 받은 카드" : "입국!"} sub={msg ?? ""}
+          onClose={() => { setReveal(false); if (state.kind === "done") setOpen(false); }} />
       )}
-      {state.kind === "done" && (
-        <div className="flex justify-center">
-          <div className={state.r.status === "already" ? "-rotate-6" : "stamp-hit"}>
-            <StampFace name={state.r.city} country={state.r.country} size={110} />
+
+      {/* 여권 칩 : 평소에는 받을 카드 수, 도시 안에 들어오면 주황으로 */}
+      <div className={inset ? "px-5 pt-3" : ""}>
+        <button type="button" onClick={show}
+          className={"press inline-flex h-10 items-center gap-2 rounded-full pl-2 pr-3.5 text-sub font-bold transition-colors " +
+            (nearby ? "chip-arrive bg-point text-white" : "bg-surface text-ink-sub")}
+          aria-label={nearby ? `${nearby}에 도착했어요. 도장 찍기` : `도장 받기, 받을 카드 ${count}장`}>
+          <PassportIcon hot={!!nearby} />
+          {nearby ? <>{nearby} 도착, 도장 찍기<span aria-hidden className="size-1.5 rounded-full bg-white" /></>
+            : left ? (count === 1 && target ? `${target} 카드 받기` : `받을 카드 ${count}장`) : "도장 받기"}
+        </button>
+      </div>
+      {anon && state.kind === "done" && !reveal && <div className={inset ? "px-5 pt-3" : "pt-1"}><GuestKeep next="/stamps" /></div>}
+
+      {/* 도착 알림 (한 번만) */}
+      {arrived && !open && (
+        <div className="fixed inset-x-0 bottom-[calc(80px+env(safe-area-inset-bottom))] z-40 mx-auto flex w-full max-w-[560px] justify-center px-5" role="status">
+          <div className="flex w-full items-center gap-2 rounded-card bg-deep py-2 pl-4 pr-2 text-on-deep shadow-lg [animation:toast-in_250ms_ease-out]">
+            <Icon name="plane" size={16} />
+            <span className="flex-1 text-sub font-semibold">{arrived}에 도착했어요</span>
+            <button type="button" onClick={() => { setArrived(null); show(); }} className="press h-11 rounded-full px-3 text-sub font-extrabold text-arrive">도장 찍기</button>
           </div>
         </div>
       )}
-      {state.kind !== "done" && (
-        <>
-          {/* 0.89.0 : 막대 버튼 대신 빈 도장 자체를 꾹 누른다. 둘레 링이 차오르면 찍힌다 */}
-          <div className="text-center">
-            {nearby
-              ? <p className="inline-flex items-center gap-1 rounded-full bg-point px-3 py-1 text-tiny font-bold text-white"><Icon name="pin" size={14} />도장 받을 수 있어요</p>
-              : <p className="text-tiny font-bold tracking-wide text-point-text">도장 받기</p>}
-            <p className="mt-1 text-title font-extrabold text-ink">{nearby ? `${nearby}에 도착했어요` : city ? `${city} 카드가 기다리고 있어요` : "여행 카드가 기다리고 있어요"}</p>
+
+      {/* 여권 화면 : 빈 도장 자리를 꾹 눌러 찍는다. 찍히면 입국 연출(stamp-reveal)로 이어진다 */}
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label="도장 받기"
+          className="fixed inset-0 z-40 flex flex-col items-center overflow-y-auto bg-[radial-gradient(120%_80%_at_50%_30%,var(--color-passport-hi),var(--color-passport-deep))] px-6 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))] [animation:modal-pop_220ms_ease-out]">
+          <div className="flex w-full max-w-[360px] justify-end">
+            <button type="button" onClick={() => setOpen(false)} aria-label="닫기" className="press flex size-11 items-center justify-center rounded-full bg-white/15 text-white"><Icon name="x" size={20} /></button>
           </div>
-          <div className="flex justify-center py-1">
-            <HoldButton ring={132} onStart={() => { void loadReveal(); return locate(); }} onComplete={finish} onShort={() => setHint(true)} disabled={busy}
-              holdingLabel={<LogoMark size={48} />}
-              label={<><Icon name="stamp" size={30} /><span className="mt-1 text-tiny font-bold">꾹 누르기</span></>} />
+          <div className="relative mt-4 w-full max-w-[300px] rounded-[10px_16px_16px_10px] border-l-[10px] border-paper-edge bg-[linear-gradient(160deg,var(--color-paper),var(--color-paper-2))] px-5 pb-7 pt-5 shadow-[0_22px_44px_rgb(0_0_0/.45)]">
+            <p className="text-micro font-bold tracking-[.25em] text-paper-sub">TRIPTUAL · PASSPORT</p>
+            <p className="mt-0.5 text-body font-extrabold text-paper-ink">{target ? `${target} 입국 도장` : "입국 도장"}</p>
+            <div className="mt-6 flex justify-center">
+              <HoldButton ring={168} paper onStart={() => { void loadReveal(); return locate(); }} onComplete={finish} onShort={() => setHint(true)} disabled={busy}
+                holdingLabel={<LogoMark size={52} />}
+                label={<><span className="text-micro font-bold tracking-[.2em] opacity-70">STAMP</span><span className="mt-0.5 max-w-[110px] truncate text-title font-extrabold">{target ?? "꾹"}</span></>} />
+            </div>
           </div>
-        </>
+          <p className="mt-7 text-title font-extrabold text-white">꾹 눌러 도장을 찍어요</p>
+          <p role="status" className={"mt-1.5 max-w-[300px] text-center text-sub " + (msg && state.kind !== "done" ? "text-white" : "text-passport-sub")}>
+            {msg && state.kind !== "done" ? msg : nearby ? "둘레가 다 차면 찍혀요" : "여행 도시에 도착했다면 지금 받을 수 있어요"}
+          </p>
+          <p className="mt-auto pt-6 text-center text-tiny text-passport-dim">위치는 휴대폰 안에서만 확인하고 서버로 보내거나 저장하지 않아요</p>
+        </div>
       )}
-      <p role="status" className={"text-center text-sub " + (msg && state.kind !== "done" ? "text-ink" : "text-ink-sub")}>
-        {msg ?? (nearby ? "지금 도장을 꾹 누르면 바로 받을 수 있어요" : "여행 도시에 도착했다면 도장을 꾹 눌러 주세요")}
-      </p>
-      {anon && state.kind === "done" && !reveal && <GuestKeep next="/stamps" />}
-      {state.kind !== "done" && <p className="-mt-1 text-center text-tiny text-ink-sub">위치는 휴대폰 안에서만 확인하고 서버로 보내거나 저장하지 않아요</p>}
-    </section>
+    </>
+  );
+}
+
+/* 작은 여권 그림 (칩 안) */
+function PassportIcon({ hot }: { hot: boolean }) {
+  return (
+    <span aria-hidden className={"flex h-6 w-5 items-center justify-center rounded-[4px] " + (hot ? "bg-white" : "bg-passport")}>
+      <span className={"size-2.5 rounded-full border-[1.5px] " + (hot ? "border-point" : "border-passport-gold")} />
+    </span>
   );
 }
 

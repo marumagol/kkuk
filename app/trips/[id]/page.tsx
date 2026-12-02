@@ -81,9 +81,10 @@ export default async function TripDetail({ params, searchParams }: Props) {
       {sp.restored && <FlashToast message="여행을 되살렸어요" param="restored" />}
       {sp.saved && <FlashToast message="여행 정보를 저장했어요" param="saved" />}
       {viewer.kind === "preview" && <MockNote />}
+      {/* 0.111.0 도장 받기는 제목 아래 여권 칩 (A안) */}
+      {viewer.kind === "user" && ongoing && <StampClaim tripId={trip.id} city={trip.cities.length === 1 ? trip.cities[0] : undefined} />}
       {viewer.kind === "user" && <TripTabs tripId={trip.id} active="일정" />}
       {viewer.kind === "user" && <LiveRefresh tripId={trip.id} />}
-      {viewer.kind === "user" && ongoing && <StampClaim tripId={trip.id} city={trip.cities.length === 1 ? trip.cities[0] : undefined} />}
 
       <DayBoard tripId={trip.id} start={trip.start} days={trip.days.slice(0, len)} undated={trip.undated}
         editable={editable} canAdd={canEdit} user={viewer.kind === "user"} initialDay={sp.day === "all" ? 0 : day}
