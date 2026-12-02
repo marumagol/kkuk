@@ -21,7 +21,7 @@
 | 화면 | 주소 | 주요 파일 |
 |---|---|---|
 | 홈 | `/` | `app/page.tsx`, `components/profile-menu.tsx`, `lib/stamp-goals.ts` |
-| 여행 목록, 세계 지도 | `/trips` | `app/trips/page.tsx`, `components/world-trips.tsx`, `lib/iso-numeric.ts`, `public/geo/` |
+| 여행 목록 | `/trips` | `app/trips/page.tsx`, `components/trip-lists.tsx` |
 | 여행 만들기/수정 | `/trips/new`, `/trips/[id]/edit` | `trip-create.tsx`, `trip-edit.tsx`, `city-editor.tsx`, `range-calendar.tsx`, `lib/countries.ts`, `lib/rules.ts` |
 | 일정 | `/trips/[id]` | `day-board.tsx`, `day-map.tsx`, `trip-tabs.tsx`, `trip-menu.tsx`, `trip-back.tsx`, `live-refresh.tsx` |
 | 장소 추가/수정 | `/trips/[id]/places/new`, `/places/[placeId]` | `place-form.tsx`, `place-search.tsx`, `memo-form.tsx`, `lib/place-fields.ts`, `lib/places.ts`(구글), `lib/hours.ts`, `lib/airlines.ts` |

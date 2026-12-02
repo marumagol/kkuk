@@ -608,42 +608,6 @@ export const loadExpenses = cache(async (v: Viewer, tripId: string): Promise<Exp
   };
 });
 
-/* ───────── 여행 지도 (2026-11-15 여행 메뉴 개편) : 여행마다 도시 핀. 좌표는 도시 검색 좌표 → 인기 도시 목록 → 나라 대표 좌표 순 ───────── */
-export type MapCity = { name: string; country: string | null; countryName: string; lat: number; lng: number };
-export type MapTrip = { id: string; title: string; start: string; end: string; status: "upcoming" | "ongoing" | "past"; cities: MapCity[]; allCities: number; countries: string[] };
-const PREVIEW_COORDS: Record<string, [number, number]> = {
-  삿포로: [43.06, 141.35], 오타루: [43.19, 141.0], 노보리베츠: [42.41, 141.1], 비에이: [43.59, 142.47],
-  후쿠오카: [33.59, 130.4], 다자이후: [33.51, 130.53], 교토: [35.01, 135.77], 타이베이: [25.03, 121.57],
-};
-export const loadMapTrips = cache(async (v: Viewer, trips: Trip[]): Promise<MapTrip[]> => {
-  const { COUNTRY_CENTER, countryNameOf } = await import("@/lib/countries");
-  const statusOfTrip = (t: Trip) => { const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); return today < t.start ? "upcoming" : today > t.end ? "past" : "ongoing"; };
-  if (v.kind === "preview") {
-    return trips.map((t) => ({
-      id: t.id, title: t.title, start: t.start, end: t.end, status: statusOfTrip(t), allCities: t.cities.length, countries: [t.country ?? "JP"],
-      cities: t.cities.flatMap((n) => PREVIEW_COORDS[n] ? [{ name: n, country: t.country ?? "JP", countryName: countryNameOf(t.country) ?? "", lat: PREVIEW_COORDS[n][0], lng: PREVIEW_COORDS[n][1] }] : []),
-    }));
-  }
-  if (v.kind !== "user" || !trips.length) return [];
-  const sb = (await createClient())!;
-  const { data } = await sb.from("trip_cities").select("*").in("trip_id", trips.map((t) => t.id)).order("sort_order");
-  type C = { trip_id: string; name: string; country_code: string | null; country_name: string | null; lat: number | null; lng: number | null };
-  const rows = (data ?? []) as C[];
-  const need = [...new Set(rows.filter((c) => c.lat == null && c.country_code).map((c) => c.name))];
-  const { data: cat } = need.length ? await sb.from("cities").select("name, country_code, lat, lng").in("name", need) : { data: [] };
-  const catOf = new Map(((cat ?? []) as { name: string; country_code: string; lat: number; lng: number }[]).map((c) => [`${c.country_code}:${c.name}`, [c.lat, c.lng] as [number, number]]));
-  return trips.map((t) => {
-    const cs = rows.filter((c) => c.trip_id === t.id);
-    const cities: MapCity[] = [];
-    for (const c of cs) {
-      const at: [number, number] | undefined = c.lat != null && c.lng != null ? [c.lat, c.lng] : catOf.get(`${c.country_code}:${c.name}`) ?? (c.country_code ? COUNTRY_CENTER[c.country_code] : undefined);
-      if (at) cities.push({ name: c.name, country: c.country_code, countryName: c.country_name ?? countryNameOf(c.country_code) ?? "", lat: at[0], lng: at[1] });
-    }
-    return { id: t.id, title: t.title, start: t.start, end: t.end, status: statusOfTrip(t), cities, allCities: cs.length,
-      countries: [...new Set(cs.map((c) => (c.country_code === "ETC" ? c.country_name ?? "ETC" : c.country_code ?? "")).filter(Boolean))] };
-  });
-});
-
 /* 예약 지갑 (0034, 2026-11-16 마루님) : 예약 하나의 예약번호, 메모, 첨부 파일. 파일은 1시간짜리 주소 */
 export type BookingView = {
   tripId: string; tripTitle: string; start: string; end: string; canEdit: boolean;
