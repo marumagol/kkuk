@@ -670,3 +670,16 @@ export const loadTripHubs = cache(async (v: Viewer, tripIds: string[]): Promise<
     }];
   }));
 });
+
+/* 여행 메모 (0062) : 일정과 분리된 단순 메모. 제목 + 자유 글 */
+export type TripNote = { id: string; title: string; body: string };
+export type NotesView = { tripId: string; role: Role; notes: TripNote[] };
+export const loadNotes = cache(async (v: Viewer, tripId: string): Promise<NotesView | null> => {
+  if (v.kind !== "user" || !/^[0-9a-f-]{36}$/i.test(tripId)) return null;
+  const r = await loadTrip(v, tripId);
+  if (!("trip" in r)) return null;
+  const sb = (await createClient())!;
+  const { data } = await sb.from("trip_notes").select("id, title, body")
+    .eq("trip_id", tripId).is("removed_at", null).order("sort_order").order("created_at");
+  return { tripId, role: r.role, notes: (data ?? []) as TripNote[] };
+});
