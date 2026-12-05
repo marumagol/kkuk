@@ -911,31 +911,3 @@ export async function setFeaturedCard(cityId: number, tier: number): Promise<{ o
   revalidatePath("/stamps");
   return { ok: true };
 }
-
-/* ───────── 여행 메모 (0062) : 일정과 분리된 단순 메모. RLS 가 편집 권한을 검사 ───────── */
-const MAX_NOTES = 50, MAX_NOTE_TITLE = 40, MAX_NOTE_BODY = 3000;
-export async function saveNote(tripId: string, id: string | null, title: string, body: string): Promise<CreateTripResult> {
-  const t = String(title ?? "").trim(), b = String(body ?? "").replace(/\s+$/, "");
-  if (!isUuid(tripId) || (id !== null && !isUuid(id))) return PREP_FAIL;
-  if (![...t].length) return { error: "제목을 적어 주세요" };
-  if ([...t].length > MAX_NOTE_TITLE) return { error: `제목은 ${MAX_NOTE_TITLE}자까지 쓸 수 있어요` };
-  if ([...b].length > MAX_NOTE_BODY) return { error: `내용은 ${MAX_NOTE_BODY}자까지 쓸 수 있어요` };
-  const c = await prepClient(tripId); if (!c.sb) return { error: c.error };
-  if (id) {
-    const { data, error } = await c.sb.from("trip_notes").update({ title: t, body: b }).eq("id", id).eq("trip_id", tripId).is("removed_at", null).select("id");
-    if (error || !data?.length) return PREP_FAIL;
-  } else {
-    const { data: had } = await c.sb.from("trip_notes").select("sort_order").eq("trip_id", tripId).is("removed_at", null).order("sort_order", { ascending: false });
-    if ((had?.length ?? 0) >= MAX_NOTES) return { error: `메모는 여행마다 ${MAX_NOTES}개까지 만들 수 있어요` };
-    const { error } = await c.sb.from("trip_notes").insert({ trip_id: tripId, title: t, body: b, sort_order: (had?.[0]?.sort_order ?? -1) + 1, created_by: c.uid });
-    if (error) return PREP_FAIL;
-  }
-  revalidatePath(`/trips/${tripId}/notes`);
-}
-export async function removeNote(tripId: string, id: string): Promise<CreateTripResult> {
-  if (!isUuid(tripId) || !isUuid(id)) return PREP_FAIL;
-  const c = await prepClient(tripId); if (!c.sb) return { error: c.error };
-  const { error } = await c.sb.from("trip_notes").update({ removed_at: new Date().toISOString() }).eq("id", id).eq("trip_id", tripId);
-  if (error) return PREP_FAIL;
-  revalidatePath(`/trips/${tripId}/notes`);
-}
