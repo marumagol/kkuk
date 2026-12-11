@@ -41,7 +41,8 @@ const AIRPORT = /(공항|airport|空港|機場|机场)(\s*(국제선|국내선|�
 const isFlight = (x: Item) => AIRPORT.test(x.title.trim()) || (x.category === "이동" && (x.detail ?? "").startsWith("비행기"));
 const hasPos = (x: Item) => x.lat != null && x.lng != null;
 /* 번호 : 위치가 있는 장소만, 메모와 이동(수단 아이콘)·공항은 빼고 1부터. 지도 핀과 같은 번호 */
-const modeMark = (x: Item) => (isFlight(x) ? "plane" : x.category === "이동" ? modeIcon(x.mode) : undefined);
+/* 이동에서 수단을 고른 항목은 그 수단 아이콘이 먼저 (2026-12-11 : 자동차로 공항 가는 이동이 "→ 신치토세 공항" 이름 때문에 비행기로 나옴) */
+const modeMark = (x: Item) => (x.category === "이동" && modeIcon(x.mode)) || (isFlight(x) ? "plane" : x.category === "이동" ? modeIcon(x.mode) : undefined);
 const ALL = -1; // 날짜 칩 [전체]
 function numbering(items: Item[], from = 0) {
   let n = from;
