@@ -512,7 +512,8 @@ export async function tripOpenLogger(v: Viewer, tripId: string): Promise<(() => 
   return async () => { try { await sb.rpc("log_trip_open", { p_trip: tripId }); } catch { /* 무시 */ } };
 }
 
-/* 좌표 다시 받기 (6단계 6번, migration 0029) : 30일 지나 비운 좌표를 장소 id 로 한 번에 5곳까지 다시 채운다.
+/* 좌표 다시 받기 (6단계 6번, migration 0029) : 30일 지나 비운 좌표를 장소 id 로 한 번에 10곳까지 다시 채운다.
+   0063 : 비워지기 전에, 받은 지 20일이 지난 좌표도 미리 다시 받는다 (여행 중 지도에서 빠지지 않게). 오래된 것 먼저
    화면을 보낸 뒤 after() 로 돌고, 채워지면 실시간 반영으로 지도에 다시 나온다 */
 export async function coordsRefiller(v: Viewer, tripId: string): Promise<(() => Promise<void>) | null> {
   if (v.kind !== "user" || !placesEnabled()) return null;
@@ -520,14 +521,16 @@ export async function coordsRefiller(v: Viewer, tripId: string): Promise<(() => 
   if (!sb) return null;
   return async () => {
     try {
+      const stale = `lat.is.null,coords_at.lt.${new Date(Date.now() - 20 * 86400000).toISOString()}`;
       const [{ data: items }, { data: cities }] = await Promise.all([
-        sb.from("itinerary_items").select("id, google_place_id").eq("trip_id", tripId).not("google_place_id", "is", null).is("lat", null).limit(5),
-        sb.from("trip_cities").select("id, google_place_id").eq("trip_id", tripId).not("google_place_id", "is", null).is("lat", null).limit(5),
+        sb.from("itinerary_items").select("id, google_place_id").eq("trip_id", tripId).is("removed_at", null).not("google_place_id", "is", null).or(stale)
+          .order("coords_at", { nullsFirst: true }).limit(10),
+        sb.from("trip_cities").select("id, google_place_id").eq("trip_id", tripId).not("google_place_id", "is", null).or(stale).limit(10),
       ]);
       const todo = [
         ...(cities ?? []).map((r) => ({ kind: "city", id: r.id as string, place: r.google_place_id as string })),
         ...(items ?? []).map((r) => ({ kind: "item", id: r.id as string, place: r.google_place_id as string })),
-      ].slice(0, 5);
+      ].slice(0, 10);
       for (const t of todo) {
         const { data: ok } = await sb.rpc("take_place_quota", { p_kind: "details" });
         if (ok !== true) return; // 하루 상한이면 다음에

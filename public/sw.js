@@ -82,7 +82,8 @@ self.addEventListener("message", (e) => {
 self.addEventListener("push", (e) => {
   let d = { title: "트립추얼", body: "새 알림이 있어요", url: "/notifications" };
   try { d = { ...d, ...e.data.json() }; } catch {}
-  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: "/icon-192.png", badge: "/icon-192.png", data: { url: d.url }, tag: "kkuk" }));
+  // tag 가 같으면 앞 알림을 소리 없이 바꿔 버린다. 내용마다 다른 tag 로 따로 쌓고, 같은 내용이 다시 와도 소리가 나게 (0.112.3)
+  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: "/icon-192.png", badge: "/icon-192.png", data: { url: d.url }, tag: `kkuk:${d.title}:${d.body}`, renotify: true }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
