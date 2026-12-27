@@ -20,7 +20,7 @@ import { NEARBY_OFF_KEY } from "@/components/push-toggle";
 const loadReveal = () => import("@/components/stamp-reveal");
 const StampReveal = dynamic(() => loadReveal().then((m) => m.StampReveal), { ssr: false });
 
-type State = { kind: "idle" } | { kind: "denied" } | { kind: "error"; text: string } | { kind: "done"; r: Extract<ClaimResult, { ok: true }> };
+type State = { kind: "idle" } | { kind: "denied" } | { kind: "error"; text: string } | { kind: "far"; city: string; left: number } | { kind: "done"; r: Extract<ClaimResult, { ok: true }> };
 
 export function StampClaim({ tripId, city, inset = true }: { tripId: string; city?: string; inset?: boolean }) {
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -28,6 +28,7 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
   const [locating, setLocating] = useState(false);
   const [pending, start] = useTransition();
   const busy = locating || pending;
+  const [fails, setFails] = useState(0); // 못 찍었을 때마다 +1 : 여권 흔들기와 "아직" 도장을 다시 보여 준다
 
   const [hint, setHint] = useState(false);
   const [reveal, setReveal] = useState(false);
@@ -68,43 +69,48 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
   const nearby = state.kind !== "done" ? near : null;
 
   /* 휴대폰 안에서 가장 가까운 여행 도시를 고른다 (반경 대비 거리). 좌표는 이 함수 밖으로 나가지 않는다 */
-  const pick = (list: StampTarget[], p: GeolocationPosition): { city: StampTarget } | { error: string } => {
+  const pick = (list: StampTarget[], p: GeolocationPosition): { city: StampTarget } | { error: string } | { far: { city: string; left: number } } => {
     if (!list.length) return { error: "이 여행의 도시는 아직 카드가 없어요. 목록에 있는 도시만 카드를 받을 수 있어요" };
     if (p.coords.accuracy > list[0].maxAccuracy) return { error: "위치가 정확하지 않아요. 밖에서 잠시 뒤 다시 눌러 주세요" };
     const near = list.map((c) => ({ c, d: km(p.coords.latitude, p.coords.longitude, c.lat, c.lng) })).sort((a, b) => a.d / a.c.radiusKm - b.d / b.c.radiusKm)[0];
-    if (near.d > near.c.radiusKm) return { error: "여행 도시에서 멀리 있어요. 도시 안에서 다시 눌러 주세요" };
+    /* 0.112.4 : 멀리 있으면 글자 한 줄 대신 여권에 "아직" 도장 + 남은 거리 창 (2026-12-27 마루님) */
+    if (near.d > near.c.radiusKm) return { far: { city: near.c.name, left: Math.max(1, Math.round(near.d - near.c.radiusKm)) } };
     return { city: near.c };
   };
 
   const claim = (p: GeolocationPosition) => start(async () => {
     /* 0.89.6 : 여행지 느린 인터넷에서 답이 안 오면 연출 화면이 멈춰 있지 않게 20초에서 끊는다. 서버 오류도 안내로 */
     const late = new Promise<{ error: string }>((ok) => setTimeout(() => ok({ error: "응답이 늦어요. 인터넷이 잘 되는 곳에서 다시 꾹 눌러 주세요" }), 20000));
-    const run = async (): Promise<ClaimResult | { error: string }> => {
+    const run = async (): Promise<ClaimResult | { error: string } | { far: { city: string; left: number } }> => {
       const t = await safeCall(() => targets.current ?? loadStampTargets(tripId));
       if ("error" in t) return t;
       const got = pick(t.targets, p);
-      if ("error" in got) return got;
+      if (!("city" in got)) return got;
+      /* 도시 안일 때만 찍는 연출을 띄운다 (멀리 있는데 도장이 찍히는 척하다 닫히지 않게) */
+      setReveal(true);
       return safeCall(() => claimStampCity(tripId, got.city.name, got.city.country));
     };
     const r = await Promise.race([run(), late]).catch(() => ({ error: "도장을 받지 못했어요. 잠시 뒤 다시 꾹 눌러 주세요" }));
-    if (!("ok" in r) || !r.ok) { setReveal(false); return setState({ kind: "error", text: r.error }); }
+    setLocating(false);
+    if ("far" in r) { setReveal(false); setFails((n) => n + 1); return setState({ kind: "far", ...r.far }); }
+    if (!("ok" in r) || !r.ok) { setReveal(false); setFails((n) => n + 1); return setState({ kind: "error", text: r.error }); }
     setState({ kind: "done", r });
   });
 
   /* 꾹 누르기가 끝났을 때 : 위치가 아직이면 기다렸다가 받는다 */
   const finish = () => {
     const p = pos.current;
-    if (p === null) { waiting.current = true; setLocating(true); setReveal(true); return; }
-    waiting.current = false; setLocating(false);
-    if (p === "fail") return setReveal(false);
-    setReveal(true);
+    if (p === null) { waiting.current = true; setLocating(true); return; }
+    waiting.current = false;
+    if (p === "fail") { setLocating(false); setFails((n) => n + 1); return; }
+    setLocating(true);
     pos.current = null;
     claim(p);
   };
 
   /* 누르기 시작할 때 위치를 미리 읽는다 */
   const locate = () => {
-    setHint(false);
+    setHint(false); setState({ kind: "idle" });
     if (!("geolocation" in navigator)) { setState({ kind: "error", text: "이 기기에서는 위치를 읽을 수 없어요. 위치 기능이 있는 휴대폰에서 다시 열어 주세요" }); return false; }
     pos.current = null; waiting.current = false;
     targets.current = loadStampTargets(tripId).catch(() => ({ error: "도장 정보를 읽지 못했어요. 잠시 뒤 다시 눌러 주세요" }));
@@ -163,6 +169,13 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
     return () => clearTimeout(t);
   }, [nearby, tripId]);
 
+  /* 못 찍은 상태 (멀리 있음, 위치 꺼짐, 오류) */
+  const blocked = state.kind === "far" || state.kind === "denied" || state.kind === "error";
+  const blockTitle = state.kind === "far" ? `아직 ${state.city}에 도착하지 않았어요`
+    : state.kind === "denied" ? "위치를 허용해 주세요" : "도장을 찍지 못했어요";
+  const blockBody = state.kind === "far" ? `${state.city}까지 약 ${state.left.toLocaleString()}km 남았어요. 도시 안에 들어오면 다시 꾹 눌러 주세요`
+    : msg ?? "";
+
   const hidden = left !== null && left.length === 0 && !open && !reveal;
   if (hidden) return null;
   const target = nearby ?? (left && left.length === 1 ? left[0].name : city);
@@ -207,19 +220,37 @@ export function StampClaim({ tripId, city, inset = true }: { tripId: string; cit
           <div className="flex w-full max-w-[360px] justify-end">
             <button type="button" onClick={() => setOpen(false)} aria-label="닫기" className="press flex size-11 items-center justify-center rounded-full bg-white/15 text-white"><Icon name="x" size={20} /></button>
           </div>
-          <div className="relative mt-4 w-full max-w-[300px] rounded-[10px_16px_16px_10px] border-l-[10px] border-paper-edge bg-[linear-gradient(160deg,var(--color-paper),var(--color-paper-2))] px-5 pb-7 pt-5 shadow-[0_22px_44px_rgb(0_0_0/.45)]">
+          <div key={fails} className={"relative mt-4 w-full max-w-[300px] rounded-[10px_16px_16px_10px] border-l-[10px] border-paper-edge bg-[linear-gradient(160deg,var(--color-paper),var(--color-paper-2))] px-5 pb-7 pt-5 shadow-[0_22px_44px_rgb(0_0_0/.45)] " + (blocked ? "pass-deny" : "")}>
             <p className="text-micro font-bold tracking-[.25em] text-paper-sub">TRIPTUAL · PASSPORT</p>
             <p className="mt-0.5 text-body font-extrabold text-paper-ink">{target ? `${target} 입국 도장` : "입국 도장"}</p>
-            <div className="mt-6 flex justify-center">
+            <div className="relative mt-6 flex justify-center">
               <HoldButton ring={168} paper onStart={() => { void loadReveal(); return locate(); }} onComplete={finish} onShort={() => setHint(true)} disabled={busy}
                 holdingLabel={<LogoMark size={52} />}
                 label={<><span className="text-micro font-bold tracking-[.2em] opacity-70">STAMP</span><span className="mt-0.5 max-w-[110px] truncate text-title font-extrabold">{target ?? "꾹"}</span></>} />
+              {/* 못 찍었을 때 : 빈 자리 위에 파란 "아직" 도장이 쾅 */}
+              {blocked && (
+                <span aria-hidden className="deny-stamp pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-[12px] border-[3px] border-deny px-3 py-1.5 text-deny">
+                  <span className="text-micro font-bold tracking-[.25em]">NOT YET</span>
+                  <span className="text-title font-extrabold leading-tight">{state.kind === "far" ? "도착 전" : "다시 꾹"}</span>
+                </span>
+              )}
             </div>
           </div>
-          <p className="mt-7 text-title font-extrabold text-white">꾹 눌러 도장을 찍어요</p>
-          <p role="status" className={"mt-1.5 max-w-[300px] text-center text-sub " + (msg && state.kind !== "done" ? "text-white" : "text-passport-sub")}>
-            {msg && state.kind !== "done" ? msg : nearby ? "둘레가 다 차면 찍혀요" : "여행 도시에 도착했다면 지금 받을 수 있어요"}
-          </p>
+          {blocked ? (
+            /* 못 찍은 이유 창 : 여권 아래에서 올라온다 */
+            <div key={`m${fails}`} role="alert" className="mt-6 w-full max-w-[320px] rounded-card bg-surface px-5 pb-4 pt-5 text-center shadow-[0_14px_30px_rgb(0_0_0/.35)] [animation:toast-in_260ms_200ms_ease-out_both]">
+              <p className="text-title font-extrabold text-ink">{blockTitle}</p>
+              <p className="mt-1.5 text-sub text-ink-sub">{blockBody}</p>
+              <button type="button" onClick={() => setState({ kind: "idle" })} className="press mt-4 h-12 w-full rounded-btn bg-btn text-body font-bold text-on-btn">확인</button>
+            </div>
+          ) : (
+            <>
+              <p className="mt-7 text-title font-extrabold text-white">{locating ? "위치를 확인하고 있어요" : "꾹 눌러 도장을 찍어요"}</p>
+              <p role="status" className={"mt-1.5 max-w-[300px] text-center text-sub " + (hint ? "text-white" : "text-passport-sub")}>
+                {hint ? msg : locating ? "잠시만 기다려 주세요" : nearby ? "둘레가 다 차면 찍혀요" : "여행 도시에 도착했다면 지금 받을 수 있어요"}
+              </p>
+            </>
+          )}
           <p className="mt-auto pt-6 text-center text-tiny text-passport-dim">위치는 휴대폰 안에서만 확인하고 서버로 보내거나 저장하지 않아요</p>
         </div>
       )}
