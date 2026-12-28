@@ -25,6 +25,7 @@ const GLOW: Record<Look, string> = {
   6: "bg-[radial-gradient(circle,rgb(255_180_230/0.45)_0%,rgb(160_210_255/0.18)_40%,transparent_68%)]",
 };
 import { AlertDialog } from "@/components/gate";
+import { useNowDialog } from "@/components/near-cities";
 import { flagWideOf, countryOf } from "@/lib/countries";
 import { md } from "@/lib/mock";
 import type { StampCard } from "@/lib/trips";
@@ -35,15 +36,16 @@ const dot = (d?: string) => (d ? d.slice(2, 10).replaceAll("-", ".") : undefined
 export function SealedButton({ x, tone, label, children }: { x: StampCard; tone: "now" | "soon" | "past"; label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const n = x.next;
+  const now = useNowDialog(x.country, x.name); // 0.112.5 위치 기준 문구
   const desc = tone === "now"
-    ? `여행 중에 ${x.name}에 도착하면, 여행 화면의 [도장 받기]를 눌러 주세요`
+    ? now.desc
     : tone === "soon" && n
       ? `${md(n.start)}부터 ${x.name}에 가면 받을 수 있어요. 여행지에 도착해서 여행 화면의 [도장 받기]를 눌러 주세요`
       : `${x.name}에 가는 여행을 다시 떠나면 받을 수 있어요. 여행지에서 [도장 받기]를 눌러 주세요`;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={`${x.name} 카드, ${label}`} className="press block h-full w-full text-left">{children}</button>
-      {open && <AlertDialog title={tone === "now" ? `지금 ${x.name} 카드를 받을 수 있어요` : `${x.name} 카드는 아직 열리지 않았어요`} desc={desc} onClose={() => setOpen(false)} />}
+      {open && <AlertDialog title={tone === "now" ? now.title : `${x.name} 카드는 아직 열리지 않았어요`} desc={desc} onClose={() => setOpen(false)} />}
     </>
   );
 }

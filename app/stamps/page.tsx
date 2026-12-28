@@ -20,6 +20,7 @@ import { cardCountOf } from "@/lib/card-tier";
 import { StampTester } from "@/components/stamp-tester";
 /* 도장 테스트 카드 (0045, 테스터 계정만) : 0.106.2 부터 설정 > 테스터 전용 > 도장 테스트(쿠키 stamp-tester=1)를 켠 기기에서만 보인다 */
 import { GoalBadges } from "@/components/goal-badges";
+import { NearProvider, NowBadge, NowLine, NowStrip } from "@/components/near-cities";
 import { createClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 
@@ -30,7 +31,7 @@ export const metadata = { title: "카드" };
 function status(x: StampCard, today: string) {
   const n = x.next;
   if (!n) return { tone: "past" as const, badge: "", line: "다시 가면 열려요" };
-  if (n.start <= today && today <= n.end) return { tone: "now" as const, badge: "지금", line: "지금 받을 수 있어요" };
+  if (n.start <= today && today <= n.end) return { tone: "now" as const, badge: "여행 중", line: "도착하면 받아요" }; // 화면에서는 위치 기준으로 바뀐다 (near-cities)
   if (n.start > today) {
     const d = daysBetween(today, n.start);
     return { tone: "soon" as const, badge: `D-${d}`, line: `${md(n.start)}에 열려요` };
@@ -43,8 +44,8 @@ function SealedCard({ x, today }: { x: StampCard; today: string }) {
   const s = status(x, today);
   const body = (
     <div className={`relative flex h-full flex-col items-center gap-2 overflow-hidden rounded-card px-2 pb-3 pt-4 text-center ${s.tone === "past" ? "bg-surface" : "bg-deep text-on-deep"}`}>
-      {s.badge && (
-        <span className={`absolute right-2 top-2 rounded-full px-1.5 py-0.5 text-micro font-extrabold leading-none ${s.tone === "now" ? "bg-point text-white" : "bg-on-deep/15 text-on-deep"}`}>{s.badge}</span>
+      {s.tone === "now" ? <NowBadge country={x.country} name={x.name} /> : s.badge && (
+        <span className={`absolute right-2 top-2 rounded-full px-1.5 py-0.5 text-micro font-extrabold leading-none bg-on-deep/15 text-on-deep`}>{s.badge}</span>
       )}
       <span className={`relative flex size-16 items-center justify-center rounded-full border-2 border-dashed ${s.tone === "past" ? "border-line-strong" : "border-point"}`}>
         <span className={`text-[28px] font-extrabold ${s.tone === "past" ? "text-ink-sub" : "text-point"}`}>?</span>
@@ -57,7 +58,8 @@ function SealedCard({ x, today }: { x: StampCard; today: string }) {
         {flagOf(x.country) && <img src={flagOf(x.country)!} alt="" width={14} height={14} className="rounded-sm" />}
         {x.name}
       </span>
-      <span className={`text-micro leading-tight ${s.tone === "past" ? "text-ink-sub" : s.tone === "now" ? "font-bold text-point" : "text-on-deep-sub"}`}>{s.line}</span>
+      {s.tone === "now" ? <NowLine country={x.country} name={x.name} />
+        : <span className={`text-micro leading-tight ${s.tone === "past" ? "text-ink-sub" : "text-on-deep-sub"}`}>{s.line}</span>}
     </div>
   );
   // 누르면 여행으로 넘어가지 않고 받는 방법 안내 (2026-11-17 마루님)
@@ -78,6 +80,9 @@ export default async function Stamps({ searchParams }: { searchParams: Promise<{
   const pct = goal ? Math.round(((value(goal) - prevNeed) / (goal.need - prevNeed)) * 100) : 100;
   const upcoming = s.missing.find((x) => status(x, today).tone !== "past");
   const newSince = addDays(today, -7);
+  /* 여행 기간인 도시 : "지금"인지는 휴대폰 위치로 (0.112.5) */
+  const nowList = s.missing.filter((x) => status(x, today).tone === "now" && x.next).map((x) => ({ name: x.name, country: x.country, tripId: x.next!.tripId }));
+  const nowTrips = [...new Set(nowList.map((x) => x.tripId))];
   // 도장 테스트 칸 : DB 테스터 목록에 있는 계정만 (2026-11-18 마루님)
   let tester = false;
   if ((await cookies()).get("stamp-tester")?.value === "1" && viewer.kind === "user") { const sb = await createClient(); const { data } = sb ? await sb.rpc("am_stamp_tester") : { data: false }; tester = data === true; }
@@ -89,6 +94,7 @@ export default async function Stamps({ searchParams }: { searchParams: Promise<{
 
   return (
     <AppShell>
+      <NearProvider tripIds={viewer.kind === "user" ? nowTrips : []}>
       <header className="relative px-5 pt-4">
         <h1 className="text-title-xl font-extrabold text-ink">카드</h1>
       </header>
@@ -116,13 +122,13 @@ export default async function Stamps({ searchParams }: { searchParams: Promise<{
               </div>
             </div>
           ) : <p className="mt-4 text-tiny font-semibold text-point">모든 목표를 이뤘어요</p>}
-          {upcoming?.next && (
+          {nowList.length > 0 ? <NowStrip list={nowList} /> : upcoming?.next && (
             <Link href={`/trips/${upcoming.next.tripId}`} className="press mt-4 flex min-h-11 items-center justify-between gap-2 rounded-field bg-on-deep/10 px-3 py-2">
               <span className="flex min-w-0 items-center gap-2 text-sub">
                 <span className="flex size-7 flex-none items-center justify-center rounded-full border border-dashed border-point text-tiny font-extrabold text-point">?</span>
                 <span className="truncate">다음에 받을 카드 <b>{upcoming.name}</b></span>
               </span>
-              <span className="flex-none text-tiny font-bold text-point">{status(upcoming, today).badge === "지금" ? "지금 받기" : status(upcoming, today).badge}</span>
+              <span className="flex-none text-tiny font-bold text-point">{status(upcoming, today).badge}</span>
             </Link>
           )}
         </section>
@@ -170,6 +176,7 @@ export default async function Stamps({ searchParams }: { searchParams: Promise<{
           </section>
         )}
       </div>
+      </NearProvider>
       <MainTabs active="카드" />
     </AppShell>
   );
